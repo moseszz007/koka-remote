@@ -24,6 +24,7 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 		val u = s / 100f
 		val cx = size.width / 2f
 		val cy = size.height / 2f
+		val scope = this
 		val ink = Color(0xFF15253D)
 		val paper = Color(0xFFFFF8EC)
 
@@ -50,8 +51,8 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 		)
 
 		fun eye(x: Float, y: Float, r: Float = 4.4f) {
-			drawCircle(ink, d(r), p(x, y))
-			drawCircle(Color.White.copy(alpha = 0.82f), d(r * 0.34f), p(x - r * 0.32f, y - r * 0.34f))
+			scope.drawCircle(ink, d(r), p(x, y))
+			scope.drawCircle(Color.White.copy(alpha = 0.82f), d(r * 0.34f), p(x - r * 0.32f, y - r * 0.34f))
 		}
 
 		fun arc(
@@ -63,7 +64,7 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 			sweep: Float = 140f,
 			stroke: Float = 4.5f
 		) {
-			drawArc(
+			scope.drawArc(
 				color = ink,
 				startAngle = start,
 				sweepAngle = sweep,
@@ -87,11 +88,11 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 				lineTo(c.x, c.y)
 				close()
 			}
-			drawPath(path, color)
+			scope.drawPath(path, color)
 		}
 
 		fun oval(x: Float, y: Float, w: Float, h: Float, color: Color = ink) {
-			drawOval(color, topLeft = p(x, y), size = Size(d(w), d(h)))
+			scope.drawOval(color, topLeft = p(x, y), size = Size(d(w), d(h)))
 		}
 
 		fun star(cx0: Float, cy0: Float, outer: Float, inner: Float) {
@@ -105,7 +106,7 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 				if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
 			}
 			path.close()
-			drawPath(path, ink)
+			scope.drawPath(path, ink)
 		}
 
 		when (avatar.style) {
