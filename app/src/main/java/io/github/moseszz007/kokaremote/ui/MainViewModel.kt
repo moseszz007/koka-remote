@@ -148,8 +148,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		}
 	}
 
-	fun refreshDashboard() {
-		load(dashboard) { repo.dashboard(it) }
+	fun refreshDashboard(silent: Boolean = false) {
+		load(dashboard, silent) { repo.dashboard(it) }
 	}
 
 	fun refreshInterfaces() {
@@ -296,21 +296,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		if (enabled) MonitorService.start(ctx) else MonitorService.stop(ctx)
 	}
 
-	private fun <T> load(state: MutableStateFlow<UiState<T>>, block: suspend (RouterProfile) -> T) {
+	private fun <T> load(
+		state: MutableStateFlow<UiState<T>>,
+		silent: Boolean = false,
+		block: suspend (RouterProfile) -> T
+	) {
 		val profile = activeProfile() ?: run {
 			state.value = UiState.Error("Сначала выберите роутер")
 			return
 		}
 
 		viewModelScope.launch {
-			state.value = UiState.Loading
+			if (!silent || state.value !is UiState.Data) {
+				state.value = UiState.Loading
+			}
 			try {
 				state.value = UiState.Data(block(profile))
 			} catch (e: SessionExpiredException) {
 				state.value = UiState.Error("Сессия истекла — войдите заново")
 				sessionExpired.emit(Unit)
 			} catch (e: Exception) {
-				state.value = UiState.Error(e.userMessage())
+				if (!silent || state.value !is UiState.Data) {
+					state.value = UiState.Error(e.userMessage())
+				} else {
+					messages.emit(e.userMessage())
+				}
 			}
 		}
 	}

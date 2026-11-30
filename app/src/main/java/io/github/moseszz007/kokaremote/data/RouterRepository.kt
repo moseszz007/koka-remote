@@ -59,7 +59,21 @@ class RouterRepository(
 		val board = runCatching { c.ubus("system", "board").jsonObject }.getOrNull()
 		val wan = runCatching { c.ubus("network.interface.wan", "status").jsonObject }.getOrNull()
 			?: runCatching { c.ubus("network.interface.wwan", "status").jsonObject }.getOrNull()
+			?: runCatching {
+				val dump = c.ubus("network.interface", "dump").jsonObject
+				val list = dump["interface"] as? JsonArray
+				val entries = list?.mapNotNull { it as? JsonObject }.orEmpty()
+				entries.firstOrNull { it.str("interface") == "wan" }
+					?: entries.firstOrNull { it.str("proto") in setOf("pppoe", "dhcp", "dhcpv6") }
+			}.getOrNull()
+
 		val lan = runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
+			?: runCatching {
+				val dump = c.ubus("network.interface", "dump").jsonObject
+				val list = dump["interface"] as? JsonArray
+				list?.mapNotNull { it as? JsonObject }
+					?.firstOrNull { it.str("interface") == "lan" }
+			}.getOrNull()
 
 		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
 		val memory = info["memory"]?.jsonObject
@@ -68,22 +82,40 @@ class RouterRepository(
 			?: memory?.get("free")?.jsonPrimitive?.longOrNull
 			?: 0L
 
-		val temperature = runCatching {
-			c.readFile("/sys/class/thermal/thermal_zone0/temp")
-				?.toString(Charsets.UTF_8)?.trim()?.toDoubleOrNull()?.div(1000.0)
-		}.getOrNull()
+		var temperature: Double? = null
+		for (path in listOf(
+			"/sys/class/thermal/thermal_zone0/temp",
+			"/sys/class/thermal/thermal_zone1/temp"
+		)) {
+			val raw = readText(c, path)?.trim()?.toDoubleOrNull() ?: continue
+			temperature = if (raw > 1000) raw / 1000.0 else raw
+			break
+		}
 
-		val clients = runCatching {
-			c.readFile("/tmp/dhcp.leases")
-				?.toString(Charsets.UTF_8)
-				?.lines()
-				?.count { it.isNotBlank() }
-		}.getOrNull()
+		val leases = readText(c, "/tmp/dhcp.leases")
+			?.lines()
+			?.count { it.isNotBlank() }
+			?: 0
+
+		val arpClients = readText(c, "/proc/net/arp")
+			?.lines()
+			?.drop(1)
+			?.mapNotNull { line ->
+				val p = line.trim().split(Regex("\\s+"))
+				if (p.size >= 4 && p[0].startsWith("192.168.") &&
+					p[3] != "00:00:00:00:00:00" && p[2].contains("0x2")
+				) p[3] else null
+			}
+			?.toSet()
+			?.size
+			?: 0
+
+		val clients = maxOf(leases, arpClients)
 
 		return Dashboard(
 			hostname = info.str("hostname") ?: board?.str("hostname") ?: profile.name,
 			model = board?.str("model"),
-			wanUp = wan?.bool("up") == true,
+			wanUp = wan?.bool("up") == true || wan?.firstIpv4() != null,
 			wanIp = wan?.firstIpv4(),
 			wanProto = wan?.str("proto"),
 			wanDevice = wan?.str("device"),
@@ -245,6 +277,14 @@ class RouterRepository(
 		}
 		return c.readFile("/tmp/koka-backup.tar.gz")
 			?: throw IOException("Роутер не отдал файл бэкапа")
+	}
+
+	private suspend fun readText(c: LuciClient, path: String): String? {
+		val bytes = runCatching { c.readFile(path) }.getOrNull()
+		if (bytes != null) return bytes.toString(Charsets.UTF_8)
+
+		val result = c.exec("cat", path)
+		return if (result.code == 0 && result.stdout.isNotBlank()) result.stdout else null
 	}
 
 	private suspend fun wirelessSections(c: LuciClient): List<WifiSection> {

@@ -2,6 +2,13 @@ package io.github.moseszz007.kokaremote.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +75,8 @@ import io.github.moseszz007.kokaremote.ui.components.StatusPill
 import io.github.moseszz007.kokaremote.ui.components.formatUptime
 import io.github.moseszz007.kokaremote.ui.theme.KokaAmberColor
 import io.github.moseszz007.kokaremote.ui.theme.KokaGreenColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +96,13 @@ fun DashboardScreen(
 
 	LaunchedEffect(Unit) {
 		if (vm.services.value is UiState.Idle) vm.refreshServices()
+	}
+
+	LaunchedEffect(Unit) {
+		while (isActive) {
+			delay(30_000)
+			if (vm.dashboard.value !is UiState.Loading) vm.refreshDashboard(silent = true)
+		}
 	}
 
 	val backupLauncher = rememberLauncherForActivityResult(
@@ -265,7 +286,8 @@ private fun DashboardContent(
 		}
 
 		Text(
-			"Обновлено " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.updatedAt)),
+			"Обновлено " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.updatedAt)) +
+				" · автообновление 30 с",
 			style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 			modifier = Modifier.fillMaxWidth(),
@@ -300,12 +322,7 @@ private fun HeroCard(data: Dashboard) {
 						.background(Color.White.copy(alpha = 0.10f)),
 					contentAlignment = Alignment.Center
 				) {
-					Icon(
-						Icons.Outlined.Router,
-						contentDescription = null,
-						tint = Color(0xFF9FE8FF),
-						modifier = Modifier.size(30.dp)
-					)
+					KokaRouterMark(modifier = Modifier.size(38.dp))
 				}
 
 				Spacer(Modifier.width(12.dp))
@@ -349,6 +366,67 @@ private fun HeroStat(label: String, value: String) {
 			value,
 			style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
 			color = Color.White
+		)
+	}
+}
+
+@Composable
+private fun KokaRouterMark(modifier: Modifier = Modifier) {
+	val transition = rememberInfiniteTransition(label = "wrt-signal")
+	val phase by transition.animateFloat(
+		initialValue = 0f,
+		targetValue = 1f,
+		animationSpec = infiniteRepeatable(
+			animation = tween(2200, easing = LinearEasing),
+			repeatMode = RepeatMode.Restart
+		),
+		label = "phase"
+	)
+
+	Canvas(modifier) {
+		val w = size.width
+		val h = size.height
+		val color = Color(0xFF9FE8FF)
+		val cx = w / 2f
+		val arcCenterY = h * 0.56f
+
+		for (i in 0..2) {
+			val radius = w * (0.16f + i * 0.13f)
+			val local = (phase + i * 0.18f) % 1f
+			val alpha = 0.18f + 0.72f * (1f - local)
+
+			drawArc(
+				color = color.copy(alpha = alpha),
+				startAngle = 205f,
+				sweepAngle = 130f,
+				useCenter = false,
+				topLeft = Offset(cx - radius, arcCenterY - radius),
+				size = Size(radius * 2f, radius * 2f),
+				style = Stroke(
+					width = (2.4f - i * 0.35f).dp.toPx(),
+					cap = StrokeCap.Round
+				)
+			)
+		}
+
+		drawCircle(
+			color = color.copy(alpha = 0.45f + 0.55f * (1f - phase)),
+			radius = 2.2.dp.toPx(),
+			center = Offset(cx, arcCenterY)
+		)
+
+		val baseY = h * 0.78f
+		drawRoundRect(
+			color = color.copy(alpha = 0.85f),
+			topLeft = Offset(w * 0.26f, baseY),
+			size = Size(w * 0.48f, h * 0.10f),
+			cornerRadius = CornerRadius(h * 0.03f),
+			style = Stroke(width = 2.dp.toPx())
+		)
+		drawCircle(
+			color = color,
+			radius = 1.8.dp.toPx(),
+			center = Offset(w * 0.37f, baseY + h * 0.05f)
 		)
 	}
 }
