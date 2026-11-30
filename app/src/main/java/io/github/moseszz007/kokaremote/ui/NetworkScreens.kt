@@ -272,6 +272,7 @@ private fun WifiEditDialog(
 fun ServicesScreen(vm: MainViewModel) {
 	val state by vm.services.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<ServiceInfo?>(null) }
+	var toggle by remember { mutableStateOf<ServiceInfo?>(null) }
 	var query by remember { mutableStateOf("") }
 
 	val critical = remember {
@@ -314,7 +315,11 @@ fun ServicesScreen(vm: MainViewModel) {
 							service = service,
 							onRestart = { restart = service },
 							onStartStop = {
-								vm.serviceAction(service.name, if (service.running) "stop" else "start")
+								if (critical.contains(service.name)) {
+									toggle = service
+								} else {
+									vm.serviceAction(service.name, if (service.running) "stop" else "start")
+								}
 							}
 						)
 					}
@@ -343,6 +348,23 @@ fun ServicesScreen(vm: MainViewModel) {
 			danger = critical.contains(service.name),
 			onConfirm = { vm.restartService(service.name) },
 			onDismiss = { restart = null }
+		)
+	}
+
+	toggle?.let { service ->
+		ConfirmDialog(
+			title = if (service.running) "Остановить ${service.name}?" else "Запустить ${service.name}?",
+			text = if (service.running) {
+				"Критичная служба будет остановлена — связь, DNS или доступ к LuCI могут прерваться."
+			} else {
+				"Служба будет запущена на роутере."
+			},
+			confirmLabel = if (service.running) "Остановить" else "Запустить",
+			danger = service.running,
+			onConfirm = {
+				vm.serviceAction(service.name, if (service.running) "stop" else "start")
+			},
+			onDismiss = { toggle = null }
 		)
 	}
 }
