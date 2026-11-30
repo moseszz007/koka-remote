@@ -78,7 +78,8 @@ data class RadioInfo(
 
 data class ServiceInfo(
 	val name: String,
-	val running: Boolean
+	val running: Boolean,
+	val instances: Int = 0
 )
 
 data class ExecResult(

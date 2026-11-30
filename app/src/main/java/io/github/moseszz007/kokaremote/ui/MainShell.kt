@@ -167,7 +167,12 @@ fun MainShell(
 				.fillMaxSize()
 		) {
 			when (tab) {
-				0 -> DashboardScreen(vm = vm, onOpenWeb = { showWeb = true }, onLogin = { askLogin = true })
+				0 -> DashboardScreen(
+					vm = vm,
+					onOpenWeb = { showWeb = true },
+					onOpenServices = { tab = 3 },
+					onLogin = { askLogin = true }
+				)
 				1 -> InterfacesScreen(vm = vm)
 				2 -> WifiScreen(vm = vm)
 				3 -> ServicesScreen(vm = vm)
@@ -243,17 +248,17 @@ private fun MoreScreen(
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
 		MoreRow("Выйти из сессии", "Забыть cookie и session на этом устройстве", Icons.Outlined.Logout, onLogout)
-		MoreRow("О приложении", "Koka Remote 0.1.0", Icons.Outlined.Info, { about = true })
+		MoreRow("О приложении", "WRT Remote 0.2.0", Icons.Outlined.Info, { about = true })
 	}
 
 	if (about) {
 		AlertDialog(
 			onDismissRequest = { about = false },
-			title = { Text("Koka Remote") },
+			title = { Text("WRT Remote") },
 			text = {
 				Text(
 					"Android-клиент для OpenWrt/LuCI в стиле темы Koka.\n\n" +
-						"Версия 0.1.0 (MVP).\n" +
+						"Версия 0.2.0 (MVP).\n" +
 						"Нативные экраны + WebView для полного LuCI."
 				)
 			},
@@ -297,6 +302,29 @@ private fun MoreRow(
 private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val biometric by vm.biometricEnabled.collectAsStateWithLifecycle()
 	val theme by vm.themeMode.collectAsStateWithLifecycle()
+	val monitor by vm.monitorEnabled.collectAsStateWithLifecycle()
+	val context = androidx.compose.ui.platform.LocalContext.current
+
+	val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+		androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+	) { granted ->
+		if (granted) vm.setMonitor(true)
+		else android.widget.Toast.makeText(context, "Без разрешения уведомления не появятся", android.widget.Toast.LENGTH_LONG).show()
+	}
+
+	fun enableMonitor() {
+		val needsPermission = android.os.Build.VERSION.SDK_INT >= 33 &&
+			androidx.core.content.ContextCompat.checkSelfPermission(
+				context,
+				android.Manifest.permission.POST_NOTIFICATIONS
+			) != android.content.pm.PackageManager.PERMISSION_GRANTED
+
+		if (needsPermission) {
+			notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+		} else {
+			vm.setMonitor(true)
+		}
+	}
 
 	Scaffold(
 		topBar = {
@@ -329,6 +357,25 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 						)
 					}
 					Switch(checked = biometric, onCheckedChange = { vm.setBiometric(it) })
+				}
+			}
+
+			KokaCard {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text("Уведомления о падении интернета", style = MaterialTheme.typography.titleMedium)
+						Text(
+							"Фоновый мониторинг каждые 45 секунд. Приходит уведомление, когда WAN теряет связь и когда возвращается.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+					Switch(
+						checked = monitor,
+						onCheckedChange = { enabled ->
+							if (enabled) enableMonitor() else vm.setMonitor(false)
+						}
+					)
 				}
 			}
 

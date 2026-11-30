@@ -2,7 +2,10 @@ package io.github.moseszz007.kokaremote.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,31 +13,45 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.moseszz007.kokaremote.data.Dashboard
+import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.ErrorState
@@ -44,20 +61,38 @@ import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
 import io.github.moseszz007.kokaremote.ui.components.StatusPill
 import io.github.moseszz007.kokaremote.ui.components.formatUptime
+import io.github.moseszz007.kokaremote.ui.theme.KokaAmberColor
+import io.github.moseszz007.kokaremote.ui.theme.KokaGreenColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-fun DashboardScreen(vm: MainViewModel, onOpenWeb: () -> Unit, onLogin: () -> Unit) {
+fun DashboardScreen(
+	vm: MainViewModel,
+	onOpenWeb: () -> Unit,
+	onOpenServices: () -> Unit,
+	onLogin: () -> Unit
+) {
 	val state by vm.dashboard.collectAsStateWithLifecycle()
+	val servicesState by vm.services.collectAsStateWithLifecycle()
+
 	var confirmReboot by remember { mutableStateOf(false) }
 	var confirmUpdate by remember { mutableStateOf(false) }
+
+	LaunchedEffect(Unit) {
+		if (vm.services.value is UiState.Idle) vm.refreshServices()
+	}
 
 	val backupLauncher = rememberLauncherForActivityResult(
 		ActivityResultContracts.CreateDocument("application/gzip")
 	) { uri ->
 		if (uri != null) vm.backup(uri)
+	}
+
+	val services = when (val s = servicesState) {
+		is UiState.Data -> (s.value as? List<ServiceInfo>) ?: emptyList()
+		else -> emptyList()
 	}
 
 	when (val s = state) {
@@ -78,10 +113,12 @@ fun DashboardScreen(vm: MainViewModel, onOpenWeb: () -> Unit, onLogin: () -> Uni
 
 		is UiState.Data -> DashboardContent(
 			data = s.value,
+			services = services,
 			onReboot = { confirmReboot = true },
-			onBackup = { backupLauncher.launch("koka-backup.tar.gz") },
+			onBackup = { backupLauncher.launch("wrt-remote-backup.tar.gz") },
 			onUpdate = { confirmUpdate = true },
-			onOpenWeb = onOpenWeb
+			onOpenWeb = onOpenWeb,
+			onOpenServices = onOpenServices
 		)
 	}
 
@@ -110,10 +147,12 @@ fun DashboardScreen(vm: MainViewModel, onOpenWeb: () -> Unit, onLogin: () -> Uni
 @Composable
 private fun DashboardContent(
 	data: Dashboard,
+	services: List<ServiceInfo>,
 	onReboot: () -> Unit,
 	onBackup: () -> Unit,
 	onUpdate: () -> Unit,
-	onOpenWeb: () -> Unit
+	onOpenWeb: () -> Unit,
+	onOpenServices: () -> Unit
 ) {
 	Column(
 		modifier = Modifier
@@ -122,24 +161,40 @@ private fun DashboardContent(
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(12.dp)
 	) {
-		KokaCard {
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				Column(modifier = Modifier.weight(1f)) {
-					Text(
-						text = data.hostname,
-						style = MaterialTheme.typography.headlineSmall
-					)
-					Text(
-						text = data.model ?: "OpenWrt",
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant
-					)
-				}
-				StatusPill(online = data.wanUp)
-			}
-			Spacer(Modifier.height(10.dp))
-			LabelValue("Аптайм", formatUptime(data.uptime))
-			LabelValue("Обновлено", SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.updatedAt)))
+		HeroCard(data)
+
+		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+			MetricTile(
+				label = "CPU load",
+				value = "%.2f".format(Locale.US, data.cpuLoad),
+				icon = Icons.Outlined.Speed,
+				tint = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.weight(1f)
+			)
+			MetricTile(
+				label = "Память",
+				value = "%.0f%%".format(Locale.US, data.memUsedRatio * 100),
+				icon = Icons.Outlined.Memory,
+				tint = MaterialTheme.colorScheme.tertiary,
+				modifier = Modifier.weight(1f)
+			)
+		}
+
+		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+			MetricTile(
+				label = "Температура",
+				value = data.temperature?.let { "%.1f°".format(Locale.US, it) } ?: "—",
+				icon = Icons.Outlined.Thermostat,
+				tint = KokaAmberColor,
+				modifier = Modifier.weight(1f)
+			)
+			MetricTile(
+				label = "Клиенты",
+				value = data.clients?.toString() ?: "—",
+				icon = Icons.Outlined.Devices,
+				tint = KokaGreenColor,
+				modifier = Modifier.weight(1f)
+			)
 		}
 
 		KokaCard {
@@ -153,69 +208,204 @@ private fun DashboardContent(
 			Spacer(Modifier.height(6.dp))
 			LabelValue("IP-адрес", data.wanIp ?: "—")
 			LabelValue("Протокол", data.wanProto ?: "—")
+			LabelValue("LAN IP", data.lanIp ?: "—")
 			LabelValue("Устройство", data.wanDevice ?: "—")
 		}
 
-		KokaCard {
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				Text("Локальная сеть", style = MaterialTheme.typography.titleMedium)
-				Spacer(Modifier.width(8.dp))
-				StatusPill(online = !data.lanIp.isNullOrBlank(), textOn = "есть", textOff = "нет")
+		if (services.isNotEmpty()) {
+			KokaCard {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					SectionTitle("Службы", modifier = Modifier.weight(1f))
+					TextButton(onClick = onOpenServices) { Text("Все") }
+				}
+				Spacer(Modifier.height(4.dp))
+				services.take(6).forEach { service ->
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(vertical = 4.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Box(
+							modifier = Modifier
+								.size(8.dp)
+								.background(
+									if (service.running) KokaGreenColor else MaterialTheme.colorScheme.error,
+									CircleShape
+								)
+						)
+						Spacer(Modifier.width(8.dp))
+						Text(
+							service.name,
+							style = MaterialTheme.typography.bodyMedium,
+							modifier = Modifier.weight(1f)
+						)
+						Text(
+							if (service.running) "работает" else "остановлена",
+							style = MaterialTheme.typography.labelSmall,
+							color = if (service.running) KokaGreenColor else MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				}
 			}
-			Spacer(Modifier.height(6.dp))
-			LabelValue("LAN IP", data.lanIp ?: "—")
-		}
-
-		KokaCard {
-			SectionTitle("Ресурсы")
-			Spacer(Modifier.height(10.dp))
-			Text("CPU load", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-			Text(
-				text = "%.2f".format(Locale.US, data.cpuLoad),
-				style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace)
-			)
-			Spacer(Modifier.height(10.dp))
-			Text("Память", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-			LinearProgressIndicator(
-				progress = { data.memUsedRatio },
-				modifier = Modifier
-					.fillMaxWidth()
-					.padding(vertical = 4.dp)
-			)
-			LabelValue(
-				"Использовано",
-				"${data.memUsed / 1024 / 1024} МБ из ${data.memTotal / 1024 / 1024} МБ"
-			)
-			Spacer(Modifier.height(8.dp))
-			LabelValue("Температура", data.temperature?.let { "%.1f °C".format(Locale.US, it) } ?: "—")
-			LabelValue("Клиенты", data.clients?.toString() ?: "—")
 		}
 
 		KokaCard {
 			SectionTitle("Быстрые действия")
 			Spacer(Modifier.height(10.dp))
-			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
-					Icon(Icons.Outlined.Language, contentDescription = null)
-					Spacer(Modifier.width(8.dp))
-					Text("Все настройки LuCI")
-				}
-				OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
-					Icon(Icons.Outlined.CloudDownload, contentDescription = null)
-					Spacer(Modifier.width(8.dp))
-					Text("Скачать бэкап")
-				}
-				OutlinedButton(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) {
-					Icon(Icons.Outlined.Sync, contentDescription = null)
-					Spacer(Modifier.width(8.dp))
-					Text("Обновить списки и правила")
-				}
-				Button(onClick = onReboot, modifier = Modifier.fillMaxWidth()) {
-					Icon(Icons.Outlined.PowerSettingsNew, contentDescription = null)
-					Spacer(Modifier.width(8.dp))
-					Text("Перезагрузить роутер")
-				}
+			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+				ActionTile("Все настройки", Icons.Outlined.Language, MaterialTheme.colorScheme.primary, Modifier.weight(1f), onOpenWeb)
+				ActionTile("Бэкап", Icons.Outlined.CloudDownload, MaterialTheme.colorScheme.secondary, Modifier.weight(1f), onBackup)
+			}
+			Spacer(Modifier.height(10.dp))
+			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+				ActionTile("Обновить списки", Icons.Outlined.Sync, KokaAmberColor, Modifier.weight(1f), onUpdate)
+				ActionTile("Перезагрузка", Icons.Outlined.PowerSettingsNew, MaterialTheme.colorScheme.error, Modifier.weight(1f), onReboot)
 			}
 		}
+
+		Text(
+			"Обновлено " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.updatedAt)),
+			style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			modifier = Modifier.fillMaxWidth(),
+			textAlign = androidx.compose.ui.text.style.TextAlign.Center
+		)
+	}
+}
+
+@Composable
+private fun HeroCard(data: Dashboard) {
+	val gradient = Brush.linearGradient(
+		listOf(
+			Color(0xFF1B2F55),
+			Color(0xFF163B4A),
+			Color(0xFF121B2E)
+		)
+	)
+
+	Box(
+		modifier = Modifier
+			.fillMaxWidth()
+			.clip(RoundedCornerShape(24.dp))
+			.background(gradient)
+			.padding(20.dp)
+	) {
+		Column {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Box(
+					modifier = Modifier
+						.size(54.dp)
+						.clip(RoundedCornerShape(16.dp))
+						.background(Color.White.copy(alpha = 0.10f)),
+					contentAlignment = Alignment.Center
+				) {
+					Icon(
+						Icons.Outlined.Router,
+						contentDescription = null,
+						tint = Color(0xFF9FE8FF),
+						modifier = Modifier.size(30.dp)
+					)
+				}
+
+				Spacer(Modifier.width(12.dp))
+
+				Column(modifier = Modifier.weight(1f)) {
+					Text(
+						text = data.hostname,
+						style = MaterialTheme.typography.headlineSmall,
+						color = Color.White
+					)
+					Text(
+						text = data.model ?: "OpenWrt",
+						style = MaterialTheme.typography.bodySmall,
+						color = Color.White.copy(alpha = 0.66f)
+					)
+				}
+
+				StatusPill(online = data.wanUp)
+			}
+
+			Spacer(Modifier.height(18.dp))
+
+			Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+				HeroStat("Аптайм", formatUptime(data.uptime))
+				HeroStat("Темп.", data.temperature?.let { "%.1f °C".format(Locale.US, it) } ?: "—")
+				HeroStat("Сеть", if (data.wanUp) "онлайн" else "нет")
+			}
+		}
+	}
+}
+
+@Composable
+private fun HeroStat(label: String, value: String) {
+	Column {
+		Text(
+			label.uppercase(),
+			style = MaterialTheme.typography.labelSmall,
+			color = Color.White.copy(alpha = 0.55f)
+		)
+		Text(
+			value,
+			style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+			color = Color.White
+		)
+	}
+}
+
+@Composable
+private fun MetricTile(
+	label: String,
+	value: String,
+	icon: ImageVector,
+	tint: Color,
+	modifier: Modifier = Modifier
+) {
+	Column(
+		modifier = modifier
+			.clip(RoundedCornerShape(18.dp))
+			.background(tint.copy(alpha = 0.13f))
+			.padding(14.dp)
+	) {
+		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+		Spacer(Modifier.height(8.dp))
+		Text(
+			label.uppercase(),
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant
+		)
+		Text(
+			value,
+			style = MaterialTheme.typography.titleLarge.copy(
+				fontFamily = FontFamily.Monospace,
+				fontWeight = FontWeight.Bold
+			)
+		)
+	}
+}
+
+@Composable
+private fun ActionTile(
+	title: String,
+	icon: ImageVector,
+	tint: Color,
+	modifier: Modifier = Modifier,
+	onClick: () -> Unit
+) {
+	Row(
+		modifier = modifier
+			.clip(RoundedCornerShape(16.dp))
+			.background(tint.copy(alpha = 0.12f))
+			.clickable { onClick() }
+			.padding(14.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+		Spacer(Modifier.width(8.dp))
+		Text(
+			title,
+			style = MaterialTheme.typography.bodySmall,
+			color = MaterialTheme.colorScheme.onSurface
+		)
 	}
 }

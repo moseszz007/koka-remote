@@ -16,5 +16,5 @@ dependencyResolutionManagement {
 	}
 }
 
-rootProject.name = "KokaRemote"
+rootProject.name = "WrtRemote"
 include(":app")

@@ -1,13 +1,13 @@
-# Koka Remote
+# WRT Remote
 
-[![android](https://github.com/moseszz007/koka-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/koka-remote/actions/workflows/android.yml)
+[![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать MVP APK:** [KokaRemote-0.1.0-debug.apk](https://github.com/moseszz007/koka-remote/releases/download/v0.1.0-mvp/KokaRemote-0.1.0-debug.apk)
+**Скачать MVP APK:** [WRT-Remote-0.2.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
 
-> Debug-APK собран GitHub Actions (run #4). В текущем окружении нет Android SDK,
+> Debug-APK собирается GitHub Actions. В текущем окружении нет Android SDK,
 > поэтому локально APK не собирался. Часть команд зависит от ACL на конкретном
 > роутере — см. «Ограничения».
 
@@ -19,7 +19,10 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 - Дашборд: WAN/LAN, IP, протокол, CPU load, память, температура, клиенты, аптайм.
 - Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение.
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
-- Службы: `service list`, статус, перезапуск через `/etc/init.d/<name>`.
+- Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск.
+- Дашборд в стиле Koka: градиентный hero, цветные плитки метрик, сводка служб.
+- Уведомления о падении интернета: foreground-мониторинг раз в 45 секунд,
+  отдельные каналы для тревог и фонового режима.
 - Быстрые действия: перезагрузка, бэкап (`sysupgrade -b`) с сохранением через SAF,
   обновление списков (команда настраивается в профиле роутера).
 - Вкладка **«Все настройки»** — WebView с cookie-сессией и темой Koka.

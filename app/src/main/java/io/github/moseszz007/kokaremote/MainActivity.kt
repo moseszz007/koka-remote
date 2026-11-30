@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.moseszz007.kokaremote.monitor.MonitorService
 import io.github.moseszz007.kokaremote.ui.KokaRoot
 import io.github.moseszz007.kokaremote.ui.MainViewModel
 import io.github.moseszz007.kokaremote.ui.theme.KokaTheme
@@ -24,6 +25,7 @@ class MainActivity : FragmentActivity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		enableEdgeToEdge()
+		MonitorService.startIfEnabled(this)
 
 		setContent {
 			val mode by vm.themeMode.collectAsState()

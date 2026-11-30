@@ -272,6 +272,7 @@ private fun WifiEditDialog(
 fun ServicesScreen(vm: MainViewModel) {
 	val state by vm.services.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<ServiceInfo?>(null) }
+	var query by remember { mutableStateOf("") }
 
 	val critical = remember {
 		setOf("dnsmasq", "network", "firewall", "dropbear", "uhttpd")
@@ -284,6 +285,8 @@ fun ServicesScreen(vm: MainViewModel) {
 			if (s.value.isEmpty()) {
 				EmptyState("Службы не найдены", "service list вернул пустой список")
 			} else {
+				val filtered = s.value.filter { it.name.contains(query, ignoreCase = true) }
+
 				LazyColumn(
 					modifier = Modifier.fillMaxSize(),
 					contentPadding = PaddingValues(16.dp),
@@ -292,16 +295,33 @@ fun ServicesScreen(vm: MainViewModel) {
 					item {
 						SectionTitle("Службы procd")
 					}
-					items(s.value, key = { it.name }) { service ->
+					item {
+						OutlinedTextField(
+							value = query,
+							onValueChange = { query = it },
+							label = { Text("Поиск службы") },
+							singleLine = true,
+							modifier = Modifier.fillMaxWidth()
+						)
+					}
+					if (filtered.isEmpty()) {
+						item {
+							EmptyState("Ничего не найдено", "Измените запрос")
+						}
+					}
+					items(filtered, key = { it.name }) { service ->
 						ServiceCard(
 							service = service,
-							onRestart = { restart = service }
+							onRestart = { restart = service },
+							onStartStop = {
+								vm.serviceAction(service.name, if (service.running) "stop" else "start")
+							}
 						)
 					}
 					item {
 						Text(
-							"Перезапуск выполняется командой /etc/init.d/<имя> restart. " +
-								"Некоторые команды могут требовать расширенных ACL.",
+							"Показаны все службы procd. Перезапуск и запуск выполняются через " +
+								"/etc/init.d/<имя>. Некоторым командам нужны расширенные ACL.",
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant
 						)
@@ -328,7 +348,7 @@ fun ServicesScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun ServiceCard(service: ServiceInfo, onRestart: () -> Unit) {
+private fun ServiceCard(service: ServiceInfo, onRestart: () -> Unit, onStartStop: () -> Unit) {
 	KokaCard {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Icon(
@@ -337,14 +357,27 @@ private fun ServiceCard(service: ServiceInfo, onRestart: () -> Unit) {
 				tint = MaterialTheme.colorScheme.primary
 			)
 			Spacer(Modifier.width(10.dp))
-			Text(
-				service.name,
-				style = MaterialTheme.typography.titleMedium,
-				modifier = Modifier.weight(1f)
-			)
+			Column(modifier = Modifier.weight(1f)) {
+				Text(
+					service.name,
+					style = MaterialTheme.typography.titleMedium
+				)
+				if (service.instances > 0) {
+					Text(
+						"${service.instances} экз.",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+			}
 			StatusPill(online = service.running, textOn = "работает", textOff = "остановлена")
 		}
 		Spacer(Modifier.height(8.dp))
-		TextButton(onClick = onRestart) { Text("Перезапустить") }
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			TextButton(onClick = onRestart) { Text("Перезапустить") }
+			TextButton(onClick = onStartStop) {
+				Text(if (service.running) "Остановить" else "Запустить")
+			}
+		}
 	}
 }

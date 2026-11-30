@@ -85,4 +85,8 @@ class SettingsStore(context: Context) {
 	var themeMode: String
 		get() = prefs.getString("theme", "system") ?: "system"
 		set(value) = prefs.edit().putString("theme", value).apply()
+
+	var monitorEnabled: Boolean
+		get() = prefs.getBoolean("monitor", false)
+		set(value) = prefs.edit().putBoolean("monitor", value).apply()
 }

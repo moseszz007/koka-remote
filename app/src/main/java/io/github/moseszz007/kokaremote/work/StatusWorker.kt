@@ -10,7 +10,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.moseszz007.kokaremote.KokaApp
+import io.github.moseszz007.kokaremote.data.SettingsStore
 import io.github.moseszz007.kokaremote.data.userMessage
+import io.github.moseszz007.kokaremote.monitor.AlertNotifier
 import io.github.moseszz007.kokaremote.widget.RouterWidgetProvider
 import io.github.moseszz007.kokaremote.widget.WidgetPrefs
 import java.util.concurrent.TimeUnit
@@ -38,6 +40,9 @@ class StatusWorker(
 				online = dashboard.wanUp
 			)
 			RouterWidgetProvider.updateAll(applicationContext)
+			if (SettingsStore(applicationContext).monitorEnabled) {
+				AlertNotifier.updateWan(applicationContext, profile, dashboard.wanUp)
+			}
 			Result.success()
 		} catch (e: Exception) {
 			WidgetPrefs.saveError(applicationContext, e.userMessage())

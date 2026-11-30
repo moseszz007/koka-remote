@@ -66,7 +66,7 @@ object WidgetPrefs {
 	fun read(context: Context): WidgetData {
 		val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 		return WidgetData(
-			name = p.getString("name", null) ?: "Koka Remote",
+			name = p.getString("name", null) ?: "WRT Remote",
 			wan = p.getString("wan", null) ?: "WAN —",
 			metrics = p.getString("metrics", null) ?: "CPU — · RAM —",
 			updated = p.getString("updated", null) ?: "нет данных",

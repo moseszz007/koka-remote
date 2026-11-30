@@ -58,6 +58,7 @@ class RouterRepository(
 		val info = c.ubus("system", "info").jsonObject
 		val board = runCatching { c.ubus("system", "board").jsonObject }.getOrNull()
 		val wan = runCatching { c.ubus("network.interface.wan", "status").jsonObject }.getOrNull()
+			?: runCatching { c.ubus("network.interface.wwan", "status").jsonObject }.getOrNull()
 		val lan = runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
 		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
@@ -184,30 +185,25 @@ class RouterRepository(
 
 	suspend fun services(profile: RouterProfile): List<ServiceInfo> {
 		val root = client(profile).ubus("service", "list").jsonObject
-		val preferred = listOf(
-			"dnsmasq", "dnsproxy", "zapret", "zerotier", "tailscale",
-			"firewall", "dropbear", "uhttpd", "odhcpd", "ttyd",
-			"ruantiblock", "youtubeUnblock", "network"
-		)
-		val names = preferred.filter { root.containsKey(it) }
-			.ifEmpty { root.keys.toList() }
-
-		return names.map { name ->
+		return root.keys.map { name ->
 			val instances = root[name]?.jsonObject?.get("instances")?.jsonObject
 			val running = instances?.values?.any { instance ->
 				(instance as? JsonObject)?.get("running")?.jsonPrimitive?.booleanOrNull == true
 			} ?: false
-			ServiceInfo(name, running)
+			ServiceInfo(name, running, instances?.size ?: 0)
 		}.sortedWith(compareByDescending<ServiceInfo> { it.running }.thenBy { it.name })
 	}
 
 	suspend fun restartService(profile: RouterProfile, name: String): ExecResult {
+		return serviceAction(profile, name, "restart")
+	}
+
+	suspend fun serviceAction(profile: RouterProfile, name: String, action: String): ExecResult {
 		val c = client(profile)
-		val result = c.exec("/etc/init.d/$name", "restart")
-		if (result.code != 0) {
-			val reload = c.exec("/etc/init.d/$name", "reload")
-			if (reload.code != 0 && result.stderr.isNotBlank()) return result
-			return reload
+		val result = c.exec("/etc/init.d/$name", action)
+		if (result.code != 0 && action != "stop" && action != "disable") {
+			val fallback = c.exec("/etc/init.d/$name", "reload")
+			if (fallback.code == 0) return fallback
 		}
 		return result
 	}

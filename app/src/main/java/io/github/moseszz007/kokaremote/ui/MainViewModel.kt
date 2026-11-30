@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.moseszz007.kokaremote.KokaApp
-import io.github.moseszz007.kokaremote.data.Dashboard
-import io.github.moseszz007.kokaremote.data.IfaceInfo
+import io.github.moseszz007.kokaremote.monitor.MonitorService
+import io.github.moseszz007.kokaremote.data.Dashboardimport io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
@@ -45,6 +45,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
+	val monitorEnabled = MutableStateFlow(settings.monitorEnabled)
 
 	val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 	val sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -215,12 +216,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	}
 
 	fun restartService(name: String) {
+		serviceAction(name, "restart")
+	}
+
+	fun serviceAction(name: String, action: String) {
 		val profile = activeProfile() ?: return
 		viewModelScope.launch {
 			try {
-				val result = repo.restartService(profile, name)
-				if (result.code == 0) messages.emit("Служба $name перезапущена")
-				else messages.emit(result.stderr.ifBlank { "Не удалось перезапустить $name" })
+				val result = repo.serviceAction(profile, name, action)
+				val verb = when (action) {
+					"start" -> "запущена"
+					"stop" -> "остановлена"
+					"restart" -> "перезапущена"
+					else -> "обновлена"
+				}
+				if (result.code == 0) messages.emit("Служба $name $verb")
+				else messages.emit(result.stderr.ifBlank { "Не удалось выполнить $action для $name" })
 				refreshServices()
 			} catch (e: Exception) {
 				handleError(e)
@@ -275,6 +286,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	fun setTheme(mode: String) {
 		settings.themeMode = mode
 		themeMode.value = mode
+	}
+
+	fun setMonitor(enabled: Boolean) {
+		settings.monitorEnabled = enabled
+		monitorEnabled.value = enabled
+		val ctx = getApplication<Application>()
+		if (enabled) MonitorService.start(ctx) else MonitorService.stop(ctx)
 	}
 
 	private fun <T> load(state: MutableStateFlow<UiState<T>>, block: suspend (RouterProfile) -> T) {
