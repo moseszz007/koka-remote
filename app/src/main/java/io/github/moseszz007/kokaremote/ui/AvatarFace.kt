@@ -45,8 +45,8 @@ fun RouterAvatarArt(avatar: RouterAvatar, modifier: Modifier = Modifier) {
 		)
 		drawCircle(
 			color = Color.White.copy(alpha = 0.16f),
-			radius = s * 0.46f,
-			center = Offset(cx - s * 0.12f, cy - s * 0.15f)
+			radius = s * 0.34f,
+			center = Offset(cx - s * 0.10f, cy - s * 0.12f)
 		)
 
 		fun eye(x: Float, y: Float, r: Float = 4.4f) {
