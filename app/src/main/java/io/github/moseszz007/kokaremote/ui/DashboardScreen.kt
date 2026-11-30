@@ -424,9 +424,11 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 	Canvas(modifier) {
 		val w = size.width
 		val h = size.height
-		val color = Color(0xFF9FE8FF)
 		val cx = w / 2f
 		val arcCenterY = h * 0.56f
+		val gradient = Brush.verticalGradient(
+			listOf(Color(0xFF7FE7FF), Color(0xFF9AB8FF), Color(0xFFC9A7FF))
+		)
 
 		for (i in 0..2) {
 			val radius = w * (0.16f + i * 0.13f)
@@ -434,7 +436,8 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 			val alpha = 0.18f + 0.72f * (1f - local)
 
 			drawArc(
-				color = color.copy(alpha = alpha),
+				brush = gradient,
+				alpha = alpha,
 				startAngle = 205f,
 				sweepAngle = 130f,
 				useCenter = false,
@@ -447,22 +450,41 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 			)
 		}
 
+		// «Пакеты», бегущие по внешней дуге.
+		val outerRadius = w * 0.42f
+		for (p in 0..1) {
+			val angle = 205f + 130f * ((phase + p * 0.5f) % 1f)
+			val rad = Math.toRadians(angle.toDouble())
+			val px = cx + outerRadius * kotlin.math.cos(rad).toFloat()
+			val py = arcCenterY + outerRadius * kotlin.math.sin(rad).toFloat()
+			drawCircle(
+				color = Color(0xFFBFF4FF).copy(alpha = 0.85f),
+				radius = 1.6.dp.toPx(),
+				center = Offset(px, py)
+			)
+		}
+
 		drawCircle(
-			color = color.copy(alpha = 0.45f + 0.55f * (1f - phase)),
-			radius = 2.2.dp.toPx(),
+			color = Color(0xFF9FE8FF).copy(alpha = 0.25f + 0.5f * (1f - phase)),
+			radius = 4.4.dp.toPx(),
+			center = Offset(cx, arcCenterY)
+		)
+		drawCircle(
+			color = Color.White.copy(alpha = 0.9f),
+			radius = 2.dp.toPx(),
 			center = Offset(cx, arcCenterY)
 		)
 
 		val baseY = h * 0.78f
 		drawRoundRect(
-			color = color.copy(alpha = 0.85f),
+			brush = gradient,
 			topLeft = Offset(w * 0.26f, baseY),
 			size = Size(w * 0.48f, h * 0.10f),
 			cornerRadius = CornerRadius(h * 0.03f),
 			style = Stroke(width = 2.dp.toPx())
 		)
 		drawCircle(
-			color = color,
+			color = Color(0xFF7FE7FF),
 			radius = 1.8.dp.toPx(),
 			center = Offset(w * 0.37f, baseY + h * 0.05f)
 		)
