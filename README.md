@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать MVP APK:** [WRT-Remote-0.2.1-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.2.1-mvp/WRT-Remote-0.2.1-debug.apk)
+**Скачать MVP APK:** [WRT-Remote-0.2.2-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.2.2-mvp/WRT-Remote-0.2.2-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -14,12 +14,14 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 ## Что уже есть
 
 - Список роутеров, добавление по IP/хосту и **QR-коду**, удаление, выбор активного.
+- **Аватары роутеров**: 8 иконок и цветов; акцентный цвет приложения берётся из аватара.
 - Вход в LuCI: `POST /cgi-bin/luci`, cookie-сессия, CSRF, восстановление сессии.
 - **ubus JSON-RPC** через `/cgi-bin/luci/admin/ubus`.
 - Дашборд: WAN/LAN, IP, протокол, CPU load, память, температура, клиенты, аптайм.
-- Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение.
+- Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение (нужен ACL).
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
-- Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск.
+- Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск
+  (через `luci.setInitAction`, с фолбэком на `/etc/init.d/<name>`).
 - Дашборд в стиле Koka: градиентный hero, цветные плитки метрик, сводка служб.
 - Уведомления о падении интернета: foreground-мониторинг раз в 45 секунд,
   отдельные каналы для тревог и фонового режима.
@@ -77,6 +79,9 @@ Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 - Загрузка файлов через WebView (прошивка, пакеты) не настроена.
 - Команда обновления списков по умолчанию `/etc/init.d/zapret restart`;
   её можно изменить в профиле роутера.
+- Бэкап (`sysupgrade -b`) и произвольные shell-команды требуют права `file.exec`
+  в ACL LuCI. Если оно закрыто, используйте бэкап во вкладке «Все настройки».
+- Включение/выключение интерфейсов требует ACL на `network.interface`.
 - Виджет обновляется раз в 15 минут (ограничение WorkManager).
 - Уведомления работают через foreground-мониторинг (проверка раз в 45 секунд):
   это постоянное уведомление и расход батареи. Настоящего push с роутера нет.
