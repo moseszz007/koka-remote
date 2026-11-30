@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -126,9 +127,9 @@ class LuciClient(
 			put("id", 1)
 			put("method", "call")
 			putJsonArray("params") {
-				add(current.sessionId.ifBlank { cookieJar.value("ubus_rpc_session") ?: "" })
-				add(obj)
-				add(method)
+				add(JsonPrimitive(current.sessionId.ifBlank { cookieJar.value("ubus_rpc_session") ?: "" }))
+				add(JsonPrimitive(obj))
+				add(JsonPrimitive(method))
 				add(args)
 			}
 		}
@@ -175,7 +176,7 @@ class LuciClient(
 				"exec",
 				buildJsonObject {
 					putJsonArray("command") {
-						command.forEach { add(it) }
+						command.forEach { add(JsonPrimitive(it)) }
 					}
 				}
 			).jsonObject

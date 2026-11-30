@@ -57,8 +57,8 @@ class RouterRepository(
 		val c = client(profile)
 		val info = c.ubus("system", "info").jsonObject
 		val board = runCatching { c.ubus("system", "board").jsonObject }.getOrNull()
-		val wan = runCatching { c.ubus("network.interface.wan").jsonObject }.getOrNull()
-		val lan = runCatching { c.ubus("network.interface.lan").jsonObject }.getOrNull()
+		val wan = runCatching { c.ubus("network.interface.wan", "status").jsonObject }.getOrNull()
+		val lan = runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
 		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
 		val memory = info["memory"]?.jsonObject
