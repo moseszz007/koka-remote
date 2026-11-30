@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<color name="koka_window_bg">#0B1220</color>
+	<color name="koka_surface">#111C2F</color>
+	<color name="koka_accent">#7AA2FF</color>
+	<color name="koka_good">#5CE693</color>
+	<color name="koka_bad">#FF6B6B</color>
+	<color name="koka_text">#E8EEFB</color>
+	<color name="koka_muted">#93A6C4</color>
+</resources>

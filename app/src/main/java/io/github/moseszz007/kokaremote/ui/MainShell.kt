@@ -1,0 +1,366 @@
+package io.github.moseszz007.kokaremote.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.data.RouterProfile
+import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
+import io.github.moseszz007.kokaremote.ui.components.KokaCard
+import io.github.moseszz007.kokaremote.ui.components.SectionTitle
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainShell(
+	vm: MainViewModel,
+	profile: RouterProfile,
+	onSwitch: () -> Unit
+) {
+	var tab by remember { mutableIntStateOf(0) }
+	var showWeb by remember { mutableStateOf(false) }
+	var showSettings by remember { mutableStateOf(false) }
+	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
+
+	LaunchedEffect(vm) {
+		vm.sessionExpired.collect { askLogin = true }
+	}
+
+	LaunchedEffect(tab, profile.id) {
+		when (tab) {
+			0 -> if (vm.dashboard.value is UiState.Idle) vm.refreshDashboard()
+			1 -> if (vm.interfaces.value is UiState.Idle) vm.refreshInterfaces()
+			2 -> if (vm.radios.value is UiState.Idle) vm.refreshRadios()
+			3 -> if (vm.services.value is UiState.Idle) vm.refreshServices()
+		}
+	}
+
+	if (showWeb) {
+		WebSettingsScreen(vm = vm, profile = profile, onBack = { showWeb = false })
+		return
+	}
+
+	if (showSettings) {
+		SettingsScreen(vm = vm, onBack = { showSettings = false })
+		return
+	}
+
+	Scaffold(
+		topBar = {
+			TopAppBar(
+				title = {
+					Column {
+						Text(profile.name, style = MaterialTheme.typography.titleMedium)
+						Text(
+							profile.displayAddress,
+							style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				},
+				actions = {
+					IconButton(onClick = {
+						when (tab) {
+							0 -> vm.refreshDashboard()
+							1 -> vm.refreshInterfaces()
+							2 -> vm.refreshRadios()
+							3 -> vm.refreshServices()
+						}
+					}) {
+						Icon(Icons.Outlined.Refresh, contentDescription = "Обновить")
+					}
+					IconButton(onClick = onSwitch) {
+						Icon(Icons.Outlined.SwapHoriz, contentDescription = "Сменить роутер")
+					}
+				}
+			)
+		},
+		bottomBar = {
+			NavigationBar {
+				NavigationBarItem(
+					selected = tab == 0,
+					onClick = { tab = 0 },
+					icon = { Icon(Icons.Outlined.Dashboard, contentDescription = null) },
+					label = { Text("Дашборд") }
+				)
+				NavigationBarItem(
+					selected = tab == 1,
+					onClick = { tab = 1 },
+					icon = { Icon(Icons.Outlined.Router, contentDescription = null) },
+					label = { Text("Сеть") }
+				)
+				NavigationBarItem(
+					selected = tab == 2,
+					onClick = { tab = 2 },
+					icon = { Icon(Icons.Outlined.Wifi, contentDescription = null) },
+					label = { Text("Wi-Fi") }
+				)
+				NavigationBarItem(
+					selected = tab == 3,
+					onClick = { tab = 3 },
+					icon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+					label = { Text("Службы") }
+				)
+				NavigationBarItem(
+					selected = tab == 4,
+					onClick = { tab = 4 },
+					icon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) },
+					label = { Text("Ещё") }
+				)
+			}
+		}
+	) { padding ->
+		Box(
+			modifier = Modifier
+				.padding(padding)
+				.fillMaxSize()
+		) {
+			when (tab) {
+				0 -> DashboardScreen(vm = vm, onOpenWeb = { showWeb = true }, onLogin = { askLogin = true })
+				1 -> InterfacesScreen(vm = vm)
+				2 -> WifiScreen(vm = vm)
+				3 -> ServicesScreen(vm = vm)
+				else -> MoreScreen(
+					onWeb = { showWeb = true },
+					onSettings = { showSettings = true },
+					onSwitch = onSwitch,
+					onLogout = { vm.logout() }
+				)
+			}
+		}
+	}
+
+	if (askLogin) {
+		LoginDialog(
+			onLogin = {
+				vm.login(it)
+				askLogin = false
+			},
+			onDismiss = { askLogin = false }
+		)
+	}
+}
+
+@Composable
+private fun LoginDialog(onLogin: (String) -> Unit, onDismiss: () -> Unit) {
+	var password by remember { mutableStateOf("") }
+
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Нужен вход") },
+		text = {
+			Column {
+				Text("Сессия не найдена или истекла. Введите пароль пользователя роутера.")
+				Spacer(Modifier.height(10.dp))
+				OutlinedTextField(
+					value = password,
+					onValueChange = { password = it },
+					label = { Text("Пароль") },
+					singleLine = true,
+					visualTransformation = PasswordVisualTransformation(),
+					modifier = Modifier.fillMaxWidth()
+				)
+			}
+		},
+		confirmButton = {
+			Button(onClick = { onLogin(password) }) { Text("Войти") }
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss) { Text("Отмена") }
+		}
+	)
+}
+
+@Composable
+private fun MoreScreen(
+	onWeb: () -> Unit,
+	onSettings: () -> Unit,
+	onSwitch: () -> Unit,
+	onLogout: () -> Unit
+) {
+	var about by remember { mutableStateOf(false) }
+
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.verticalScroll(rememberScrollState())
+			.padding(16.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp)
+	) {
+		SectionTitle("Ещё")
+		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
+		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
+		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
+		MoreRow("Выйти из сессии", "Забыть cookie и session на этом устройстве", Icons.Outlined.Logout, onLogout)
+		MoreRow("О приложении", "Koka Remote 0.1.0", Icons.Outlined.Info, { about = true })
+	}
+
+	if (about) {
+		AlertDialog(
+			onDismissRequest = { about = false },
+			title = { Text("Koka Remote") },
+			text = {
+				Text(
+					"Android-клиент для OpenWrt/LuCI в стиле темы Koka.\n\n" +
+						"Версия 0.1.0 (MVP).\n" +
+						"Нативные экраны + WebView для полного LuCI."
+				)
+			},
+			confirmButton = {
+				TextButton(onClick = { about = false }) { Text("Закрыть") }
+			}
+		)
+	}
+}
+
+@Composable
+private fun MoreRow(
+	title: String,
+	subtitle: String,
+	icon: androidx.compose.ui.graphics.vector.ImageVector,
+	onClick: () -> Unit
+) {
+	KokaCard(onClick = onClick) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+			Spacer(Modifier.size(12.dp))
+			Column(modifier = Modifier.weight(1f)) {
+				Text(title, style = MaterialTheme.typography.titleMedium)
+				Text(
+					subtitle,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+			Icon(
+				Icons.Outlined.ChevronRight,
+				contentDescription = null,
+				tint = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+	}
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+	val biometric by vm.biometricEnabled.collectAsStateWithLifecycle()
+	val theme by vm.themeMode.collectAsStateWithLifecycle()
+
+	Scaffold(
+		topBar = {
+			TopAppBar(
+				title = { Text("Настройки") },
+				navigationIcon = {
+					IconButton(onClick = onBack) {
+						Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
+					}
+				}
+			)
+		}
+	) { padding ->
+		Column(
+			modifier = Modifier
+				.padding(padding)
+				.fillMaxSize()
+				.verticalScroll(rememberScrollState())
+				.padding(16.dp),
+			verticalArrangement = Arrangement.spacedBy(14.dp)
+		) {
+			KokaCard {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text("Биометрия", style = MaterialTheme.typography.titleMedium)
+						Text(
+							"Запрашивать отпечаток при открытии роутера",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+					Switch(checked = biometric, onCheckedChange = { vm.setBiometric(it) })
+				}
+			}
+
+			KokaCard {
+				Text("Тема", style = MaterialTheme.typography.titleMedium)
+				Spacer(Modifier.height(8.dp))
+				listOf(
+					"system" to "Как в системе",
+					"dark" to "Тёмная Koka",
+					"light" to "Светлая Koka"
+				).forEach { (value, label) ->
+					Row(
+						verticalAlignment = Alignment.CenterVertically,
+						modifier = Modifier.fillMaxWidth()
+					) {
+						RadioButton(
+							selected = theme == value,
+							onClick = { vm.setTheme(value) }
+						)
+						Text(label)
+					}
+				}
+			}
+
+			HorizontalDivider()
+
+			Text(
+				"Пароль не хранится. Сессии и отпечатки сертификатов — в EncryptedSharedPreferences. " +
+					"Для самоподписанного HTTPS используется доверие по отпечатку (TOFU).",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+	}
+}

@@ -1,0 +1,107 @@
+package io.github.moseszz007.kokaremote.data
+
+import kotlinx.serialization.Serializable
+import java.io.IOException
+
+@Serializable
+data class RouterProfile(
+	val id: String,
+	val name: String,
+	val host: String,
+	val port: Int = 80,
+	val https: Boolean = false,
+	val username: String = "root",
+	val allowSelfSigned: Boolean = true,
+	val updateCommand: String = ""
+) {
+	val baseUrl: String
+		get() {
+			val scheme = if (https) "https" else "http"
+			val defaultPort = if (https) 443 else 80
+			val p = if (port == defaultPort || port <= 0) "" else ":$port"
+			return "$scheme://$host$p"
+		}
+
+	val displayAddress: String
+		get() = "$host${if (port == 80 || port == 443) "" else ":$port"}"
+}
+
+@Serializable
+data class SessionData(
+	val cookie: String,
+	val sessionId: String,
+	val csrf: String
+)
+
+data class Dashboard(
+	val hostname: String,
+	val model: String?,
+	val wanUp: Boolean,
+	val wanIp: String?,
+	val wanProto: String?,
+	val wanDevice: String?,
+	val lanIp: String?,
+	val uptime: Long,
+	val cpuLoad: Double,
+	val memTotal: Long,
+	val memAvailable: Long,
+	val temperature: Double?,
+	val clients: Int?,
+	val updatedAt: Long = System.currentTimeMillis()
+) {
+	val memUsed: Long get() = (memTotal - memAvailable).coerceAtLeast(0)
+	val memUsedRatio: Float get() = if (memTotal <= 0) 0f else (memUsed.toFloat() / memTotal).coerceIn(0f, 1f)
+}
+
+data class IfaceInfo(
+	val name: String,
+	val up: Boolean,
+	val proto: String?,
+	val device: String?,
+	val ipv4: String?,
+	val rxBytes: Long,
+	val txBytes: Long,
+	val uptime: Long
+)
+
+data class RadioInfo(
+	val device: String,
+	val ssid: String,
+	val channel: Int?,
+	val signal: Int?,
+	val mode: String?,
+	val sectionId: String?,
+	val guest: Boolean,
+	val guestSectionId: String?,
+	val guestEnabled: Boolean
+)
+
+data class ServiceInfo(
+	val name: String,
+	val running: Boolean
+)
+
+data class ExecResult(
+	val code: Int,
+	val stdout: String,
+	val stderr: String
+)
+
+sealed interface UiState<out T> {
+	data object Idle : UiState<Nothing>
+	data object Loading : UiState<Nothing>
+	data class Data<T>(val value: T) : UiState<T>
+	data class Error(val message: String) : UiState<Nothing>
+}
+
+class SessionExpiredException(message: String = "Сессия истекла") : IOException(message)
+
+fun Throwable.userMessage(): String = when (this) {
+	is SessionExpiredException -> message ?: "Сессия истекла — войдите заново"
+	is java.net.UnknownHostException -> "Роутер не найден по адресу"
+	is java.net.ConnectException -> "Не удалось подключиться к роутеру"
+	is java.net.SocketTimeoutException -> "Роутер не отвечает"
+	is javax.net.ssl.SSLException -> "Ошибка TLS: ${message ?: "сертификат не принят"}"
+	is IOException -> message ?: "Ошибка сети"
+	else -> message ?: "Неизвестная ошибка"
+}
