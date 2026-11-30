@@ -1,11 +1,15 @@
 # Koka Remote
 
+[![android](https://github.com/moseszz007/koka-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/koka-remote/actions/workflows/android.yml)
+
+**Скачать MVP APK:** [KokaRemote-0.1.0-debug.apk](https://github.com/moseszz007/koka-remote/releases/download/v0.1.0-mvp/KokaRemote-0.1.0-debug.apk)
+
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
 
-> Статус: **MVP-каркас**. Код подготовлен для Android Studio; в текущем окружении
-> нет Android SDK, поэтому APK здесь не собирался. Часть команд зависит от ACL
-> на конкретном роутере — см. «Ограничения».
+> Debug-APK собран GitHub Actions (run #4). В текущем окружении нет Android SDK,
+> поэтому локально APK не собирался. Часть команд зависит от ACL на конкретном
+> роутере — см. «Ограничения».
 
 ## Что уже есть
 
