@@ -101,10 +101,10 @@ fun StatusPill(
 	val dotAlpha = if (online) {
 		val transition = rememberInfiniteTransition(label = "status-dot")
 		val pulse by transition.animateFloat(
-			initialValue = 0.25f,
+			initialValue = 0.45f,
 			targetValue = 1f,
 			animationSpec = infiniteRepeatable(
-				animation = tween(900),
+				animation = tween(1600),
 				repeatMode = RepeatMode.Reverse
 			),
 			label = "dot-alpha"

@@ -446,7 +446,7 @@ private fun HeroCard(data: Dashboard, liveUptime: Long) {
 		initialValue = 0f,
 		targetValue = 1f,
 		animationSpec = infiniteRepeatable(
-			animation = tween(4200, easing = LinearEasing),
+			animation = tween(8000, easing = LinearEasing),
 			repeatMode = RepeatMode.Restart
 		),
 		label = "shine"
@@ -459,11 +459,11 @@ private fun HeroCard(data: Dashboard, liveUptime: Long) {
 			.background(gradient)
 	) {
 		Canvas(Modifier.matchParentSize()) {
-			val band = size.width * 0.32f
+			val band = size.width * 0.40f
 			val x = -band + (size.width + band * 2f) * shimmer
 			drawRect(
 				brush = Brush.linearGradient(
-					colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
+					colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.05f), Color.Transparent),
 					start = Offset(x - band, 0f),
 					end = Offset(x + band, size.height)
 				)
@@ -542,7 +542,7 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 		initialValue = 0f,
 		targetValue = 1f,
 		animationSpec = infiniteRepeatable(
-			animation = tween(2200, easing = LinearEasing),
+			animation = tween(4200, easing = LinearEasing),
 			repeatMode = RepeatMode.Restart
 		),
 		label = "phase"
@@ -560,7 +560,8 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 		for (i in 0..2) {
 			val radius = w * (0.16f + i * 0.13f)
 			val local = (phase + i * 0.18f) % 1f
-			val alpha = 0.18f + 0.72f * (1f - local)
+			val breathe = 0.5f - 0.5f * kotlin.math.cos(local * 2.0 * Math.PI).toFloat()
+			val alpha = 0.32f + 0.50f * breathe
 
 			drawArc(
 				brush = gradient,
@@ -577,23 +578,26 @@ private fun KokaRouterMark(modifier: Modifier = Modifier) {
 			)
 		}
 
-		// «Пакеты», бегущие по внешней дуге.
+		// «Пакеты», бегущие по внешней дуге (плавно растворяются на концах).
 		val outerRadius = w * 0.42f
 		for (p in 0..1) {
-			val angle = 205f + 130f * ((phase + p * 0.5f) % 1f)
+			val local = (phase + p * 0.5f) % 1f
+			val angle = 205f + 130f * local
 			val rad = Math.toRadians(angle.toDouble())
 			val px = cx + outerRadius * kotlin.math.cos(rad).toFloat()
 			val py = arcCenterY + outerRadius * kotlin.math.sin(rad).toFloat()
+			val fade = kotlin.math.sin(local * Math.PI).toFloat()
 			drawCircle(
-				color = Color(0xFFBFF4FF).copy(alpha = 0.85f),
-				radius = 1.6.dp.toPx(),
+				color = Color(0xFFBFF4FF).copy(alpha = 0.55f * fade),
+				radius = 1.4.dp.toPx(),
 				center = Offset(px, py)
 			)
 		}
 
+		val pulse = 0.5f - 0.5f * kotlin.math.cos(phase * 2.0 * Math.PI).toFloat()
 		drawCircle(
-			color = Color(0xFF9FE8FF).copy(alpha = 0.25f + 0.5f * (1f - phase)),
-			radius = 4.4.dp.toPx(),
+			color = Color(0xFF9FE8FF).copy(alpha = 0.30f + 0.30f * pulse),
+			radius = 4.2.dp.toPx(),
 			center = Offset(cx, arcCenterY)
 		)
 		drawCircle(

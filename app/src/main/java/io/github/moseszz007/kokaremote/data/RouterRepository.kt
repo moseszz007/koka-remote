@@ -74,7 +74,9 @@ class RouterRepository(
 		val lan = dump.firstOrNull { it.str("interface") == "lan" }
 			?: runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
-		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
+		// ubus system.info отдаёт load average, умноженный на 65536.
+		val rawLoad = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
+		val load = if (rawLoad > 100.0) rawLoad / 65536.0 else rawLoad
 		val cpuCores = readText(c, "/proc/cpuinfo")
 			?.lineSequence()
 			?.count { it.trimStart().startsWith("processor") }
