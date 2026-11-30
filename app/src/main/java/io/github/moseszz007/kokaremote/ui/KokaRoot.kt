@@ -3,6 +3,7 @@ package io.github.moseszz007.kokaremote.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -74,6 +75,7 @@ fun KokaRoot(vm: MainViewModel) {
 			modifier = Modifier
 				.align(Alignment.BottomCenter)
 				.navigationBarsPadding()
+				.padding(bottom = if (route == "main") 84.dp else 0.dp)
 		)
 	}
 }
