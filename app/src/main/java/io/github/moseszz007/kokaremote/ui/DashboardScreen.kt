@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Memory
@@ -636,13 +637,24 @@ private fun MetricTile(
 	) {
 		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
 		Spacer(Modifier.height(8.dp))
-		Text(
-			label.uppercase(),
-			style = MaterialTheme.typography.labelSmall,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
-			maxLines = 1,
-			overflow = TextOverflow.Ellipsis
-		)
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Text(
+				label.uppercase(),
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+				modifier = Modifier.weight(1f)
+			)
+			if (onClick != null) {
+				Icon(
+					Icons.Outlined.ChevronRight,
+					contentDescription = null,
+					tint = tint,
+					modifier = Modifier.size(14.dp)
+				)
+			}
+		}
 		Text(
 			value,
 			style = MaterialTheme.typography.titleLarge.copy(
