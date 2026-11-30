@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.moseszz007.kokaremote.KokaApp
 import io.github.moseszz007.kokaremote.monitor.MonitorService
 import io.github.moseszz007.kokaremote.data.Dashboard
+import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
@@ -43,6 +44,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val interfaces = MutableStateFlow<UiState<List<IfaceInfo>>>(UiState.Idle)
 	val radios = MutableStateFlow<UiState<List<RadioInfo>>>(UiState.Idle)
 	val services = MutableStateFlow<UiState<List<ServiceInfo>>>(UiState.Idle)
+	val clients = MutableStateFlow<UiState<List<ClientInfo>>>(UiState.Idle)
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
@@ -73,6 +75,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		interfaces.value = UiState.Idle
 		radios.value = UiState.Idle
 		services.value = UiState.Idle
+		clients.value = UiState.Idle
 		refreshDashboard()
 	}
 
@@ -119,6 +122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			interfaces.value = UiState.Idle
 			radios.value = UiState.Idle
 			services.value = UiState.Idle
+		clients.value = UiState.Idle
 		}
 	}
 
@@ -145,6 +149,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			interfaces.value = UiState.Idle
 			radios.value = UiState.Idle
 			services.value = UiState.Idle
+		clients.value = UiState.Idle
 		}
 	}
 
@@ -162,6 +167,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshServices() {
 		load(services) { repo.services(it) }
+	}
+
+	fun refreshClients() {
+		load(clients) { repo.clients(it) }
 	}
 
 	fun restartInterface(name: String) {

@@ -1,40 +1,52 @@
 package io.github.moseszz007.kokaremote.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Router
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.moseszz007.kokaremote.data.RouterProfile
 
-/** Готовый набор аватаров для профилей роутеров. */
+/** Стиль рисованной мордашки для аватара роутера. */
+enum class FaceStyle {
+	SMILE, WINK, COOL, GRIN, WOW, CAT, FOX, PANDA, FROG, ALIEN, CYCLOPS, STAR, GRUMPY
+}
+
 data class RouterAvatar(
 	val id: String,
 	val label: String,
 	val color: Color,
-	val icon: ImageVector
+	val style: FaceStyle
 )
 
 val RouterAvatars: List<RouterAvatar> = listOf(
-	RouterAvatar("wifi", "Wi-Fi", Color(0xFF38BDF8), Icons.Outlined.Wifi),
-	RouterAvatar("router", "Роутер", Color(0xFF7AA2FF), Icons.Outlined.Router),
-	RouterAvatar("home", "Дом", Color(0xFF5EEAD4), Icons.Outlined.Home),
-	RouterAvatar("bolt", "Скорость", Color(0xFFFFB020), Icons.Outlined.Bolt),
-	RouterAvatar("shield", "Защита", Color(0xFF5CE693), Icons.Outlined.Shield),
-	RouterAvatar("cloud", "Облако", Color(0xFFB39CFF), Icons.Outlined.Cloud),
-	RouterAvatar("terminal", "Терминал", Color(0xFFFF6B6B), Icons.Outlined.Terminal),
-	RouterAvatar("star", "Избранный", Color(0xFFF472B6), Icons.Outlined.Star)
+	RouterAvatar("smile", "Улыбка", Color(0xFF7AA2FF), FaceStyle.SMILE),
+	RouterAvatar("wink", "Подмигивает", Color(0xFF5EEAD4), FaceStyle.WINK),
+	RouterAvatar("cool", "Крутой", Color(0xFFB39CFF), FaceStyle.COOL),
+	RouterAvatar("grin", "Весёлый", Color(0xFFFFC24B), FaceStyle.GRIN),
+	RouterAvatar("wow", "Удивлён", Color(0xFFF472B6), FaceStyle.WOW),
+	RouterAvatar("cat", "Котик", Color(0xFF5CE693), FaceStyle.CAT),
+	RouterAvatar("fox", "Лисёнок", Color(0xFFFF9A6B), FaceStyle.FOX),
+	RouterAvatar("panda", "Панда", Color(0xFFA9B4C8), FaceStyle.PANDA),
+	RouterAvatar("frog", "Лягушонок", Color(0xFF9BE564), FaceStyle.FROG),
+	RouterAvatar("alien", "Пришелец", Color(0xFF6EE7B7), FaceStyle.ALIEN),
+	RouterAvatar("cyclops", "Циклоп", Color(0xFF38BDF8), FaceStyle.CYCLOPS),
+	RouterAvatar("star", "Звезда", Color(0xFFFFD166), FaceStyle.STAR),
+	RouterAvatar("grumpy", "Ворчун", Color(0xFFFF8A8A), FaceStyle.GRUMPY)
+)
+
+/** Старые id (иконки Material) из версий до 0.2.3. */
+private val LegacyAvatarIds = mapOf(
+	"wifi" to "smile",
+	"router" to "cool",
+	"home" to "cat",
+	"bolt" to "fox",
+	"shield" to "panda",
+	"cloud" to "alien",
+	"terminal" to "cyclops",
+	"star" to "star"
 )
 
 /** Если аватар не выбран, цвет стабильно подбирается по имени роутера. */
 fun avatarFor(key: String?): RouterAvatar {
-	val exact = RouterAvatars.firstOrNull { it.id == key }
+	val resolved = key?.let { LegacyAvatarIds[it] ?: it }
+	val exact = RouterAvatars.firstOrNull { it.id == resolved }
 	if (exact != null) return exact
 	val seed = key.orEmpty()
 	if (seed.isBlank()) return RouterAvatars.first()

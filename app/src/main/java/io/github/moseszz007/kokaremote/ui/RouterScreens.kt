@@ -1,8 +1,6 @@
 package io.github.moseszz007.kokaremote.ui
 
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +25,6 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -36,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,15 +53,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
 import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.util.BiometricGate
-import io.github.moseszz007.kokaremote.util.QrPayload
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,7 +103,7 @@ fun RouterListScreen(
 		if (routers.isEmpty()) {
 			EmptyState(
 				title = "Пока нет роутеров",
-				text = "Добавьте роутер по IP-адресу или QR-коду",
+				text = "Добавьте роутер по IP-адресу или имени хоста",
 				modifier = Modifier.padding(padding)
 			)
 		} else {
@@ -189,7 +181,6 @@ private fun AvatarPickerDialog(
 								Box(
 									modifier = Modifier
 										.size(52.dp)
-										.background(avatar.color, CircleShape)
 										.border(
 											width = if (isSelected) 3.dp else 1.dp,
 											color = if (isSelected) MaterialTheme.colorScheme.onSurface
@@ -199,10 +190,9 @@ private fun AvatarPickerDialog(
 										.clickable { onPick(avatar.id) },
 									contentAlignment = Alignment.Center
 								) {
-									Icon(
-										avatar.icon,
-										contentDescription = avatar.label,
-										tint = Color(0xFF07101F)
+									RouterAvatarArt(
+										avatar = avatar,
+										modifier = Modifier.size(52.dp)
 									)
 								}
 								Spacer(Modifier.size(4.dp))
@@ -236,19 +226,10 @@ private fun RouterCard(
 	val avatar = avatarForProfile(profile)
 	KokaCard(onClick = onClick) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
-			Box(
-				modifier = Modifier
-					.size(46.dp)
-					.background(avatar.color, CircleShape),
-				contentAlignment = Alignment.Center
-			) {
-				Icon(
-					avatar.icon,
-					contentDescription = null,
-					tint = Color(0xFF07101F),
-					modifier = Modifier.size(24.dp)
-				)
-			}
+			RouterAvatarArt(
+				avatar = avatar,
+				modifier = Modifier.size(46.dp)
+			)
 
 			Spacer(Modifier.width(12.dp))
 
@@ -315,18 +296,6 @@ fun AddRouterScreen(
 	var password by remember { mutableStateOf("") }
 	var showPassword by remember { mutableStateOf(false) }
 	var updateCommand by remember { mutableStateOf("") }
-
-	val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-		result.contents?.let { raw ->
-			QrPayload.parse(raw)?.let { qr ->
-				host = qr.host
-				port = qr.port.toString()
-				https = qr.https
-				selfSigned = qr.https
-				if (name.isBlank()) name = qr.name
-			}
-		}
-	}
 
 	fun save() {
 		val h = host.trim()
@@ -446,24 +415,6 @@ fun AddRouterScreen(
 				singleLine = true,
 				modifier = Modifier.fillMaxWidth()
 			)
-
-			OutlinedButton(
-				onClick = {
-					scanLauncher.launch(
-						ScanOptions().apply {
-							setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-							setPrompt("Наведите камеру на QR-код роутера")
-							setBeepEnabled(false)
-							setOrientationLocked(false)
-						}
-					)
-				},
-				modifier = Modifier.fillMaxWidth()
-			) {
-				Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
-				Spacer(Modifier.width(8.dp))
-				Text("Сканировать QR-код")
-			}
 
 			Text(
 				text = "Пароль нужен только для входа и не сохраняется. " +

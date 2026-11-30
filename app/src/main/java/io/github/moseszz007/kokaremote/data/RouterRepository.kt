@@ -75,6 +75,10 @@ class RouterRepository(
 			?: runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
 		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
+		val cpuCores = readText(c, "/proc/cpuinfo")
+			?.lineSequence()
+			?.count { it.trimStart().startsWith("processor") }
+			?.takeIf { it > 0 } ?: 1
 		val memory = info["memory"]?.jsonObject
 		val memTotal = memory?.get("total")?.jsonPrimitive?.longOrNull ?: 0L
 		val memAvailable = memory?.get("available")?.jsonPrimitive?.longOrNull
@@ -91,26 +95,7 @@ class RouterRepository(
 			break
 		}
 
-		val leaseMacs = readText(c, "/tmp/dhcp.leases")
-			?.lines()
-			?.mapNotNull { line ->
-				val p = line.trim().split(Regex("\\s+"))
-				p.getOrNull(1)?.takeIf { it.contains(":") }
-			}
-			?.toSet()
-			.orEmpty()
-
-		val arpMacs = readText(c, "/proc/net/arp")
-			?.lines()
-			?.drop(1)
-			?.mapNotNull { line ->
-				val p = line.trim().split(Regex("\\s+"))
-				if (p.size >= 4 && p[3] != "00:00:00:00:00:00" && p[2].contains("0x2")) p[3] else null
-			}
-			?.toSet()
-			.orEmpty()
-
-		val clients = (leaseMacs + arpMacs).size
+		val clients = clientsFrom(c).size
 
 		return Dashboard(
 			hostname = info.str("hostname") ?: board?.str("hostname") ?: profile.name,
@@ -122,12 +107,44 @@ class RouterRepository(
 			lanIp = lan?.firstIpv4(),
 			uptime = info.long("uptime") ?: 0L,
 			cpuLoad = load,
+			cpuCores = cpuCores,
 			memTotal = memTotal,
 			memAvailable = memAvailable,
 			temperature = temperature,
 			clients = clients
 		)
 	}
+
+	suspend fun clients(profile: RouterProfile): List<ClientInfo> = clientsFrom(client(profile))
+
+	private suspend fun clientsFrom(c: LuciClient): List<ClientInfo> {
+		val byMac = LinkedHashMap<String, ClientInfo>()
+
+		readText(c, "/tmp/dhcp.leases")?.lines()?.forEach { line ->
+			val p = line.trim().split(Regex("\\s+"))
+			if (p.size < 4) return@forEach
+			val mac = p[1].lowercase()
+			val ip = p[2]
+			if (!mac.contains(":")) return@forEach
+			val host = p[3].takeIf { it != "*" && it.isNotBlank() }
+			byMac[mac] = ClientInfo(mac, ip, host)
+		}
+
+		readText(c, "/proc/net/arp")?.lines()?.drop(1)?.forEach { line ->
+			val p = line.trim().split(Regex("\\s+"))
+			if (p.size < 6) return@forEach
+			val mac = p[3].lowercase()
+			if (!mac.contains(":") || mac == "00:00:00:00:00:00") return@forEach
+			if (!p[2].contains("0x2")) return@forEach
+			if (p[5] != "br-lan") return@forEach
+			byMac.putIfAbsent(mac, ClientInfo(mac, p[0], null))
+		}
+
+		return byMac.values.sortedBy { ipKey(it.ip) }
+	}
+
+	private fun ipKey(ip: String): Long =
+		ip.split('.').fold(0L) { acc, part -> (acc shl 8) + (part.toLongOrNull() ?: 0L) }
 
 	suspend fun interfaces(profile: RouterProfile): List<IfaceInfo> {
 		val c = client(profile)

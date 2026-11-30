@@ -2,6 +2,7 @@ package io.github.moseszz007.kokaremote.data
 
 import kotlinx.serialization.Serializable
 import java.io.IOException
+import kotlin.math.roundToInt
 
 @Serializable
 data class RouterProfile(
@@ -44,6 +45,7 @@ data class Dashboard(
 	val lanIp: String?,
 	val uptime: Long,
 	val cpuLoad: Double,
+	val cpuCores: Int = 1,
 	val memTotal: Long,
 	val memAvailable: Long,
 	val temperature: Double?,
@@ -52,6 +54,7 @@ data class Dashboard(
 ) {
 	val memUsed: Long get() = (memTotal - memAvailable).coerceAtLeast(0)
 	val memUsedRatio: Float get() = if (memTotal <= 0) 0f else (memUsed.toFloat() / memTotal).coerceIn(0f, 1f)
+	val cpuPercent: Int get() = ((cpuLoad / cpuCores.coerceAtLeast(1)) * 100).coerceIn(0.0, 100.0).roundToInt()
 }
 
 data class IfaceInfo(
@@ -81,6 +84,12 @@ data class ServiceInfo(
 	val name: String,
 	val running: Boolean,
 	val instances: Int = 0
+)
+
+data class ClientInfo(
+	val mac: String,
+	val ip: String,
+	val hostname: String?
 )
 
 data class ExecResult(

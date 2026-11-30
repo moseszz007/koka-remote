@@ -19,9 +19,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +39,9 @@ import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.Dashboard
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.UiState
@@ -91,9 +97,11 @@ fun DashboardScreen(
 ) {
 	val state by vm.dashboard.collectAsStateWithLifecycle()
 	val servicesState by vm.services.collectAsStateWithLifecycle()
+	val clientsState by vm.clients.collectAsStateWithLifecycle()
 
 	var confirmReboot by remember { mutableStateOf(false) }
 	var confirmUpdate by remember { mutableStateOf(false) }
+	var showClients by remember { mutableStateOf(false) }
 
 	LaunchedEffect(Unit) {
 		if (vm.services.value is UiState.Idle) vm.refreshServices()
@@ -140,7 +148,11 @@ fun DashboardScreen(
 			onBackup = { backupLauncher.launch("wrt-remote-backup.tar.gz") },
 			onUpdate = { confirmUpdate = true },
 			onOpenWeb = onOpenWeb,
-			onOpenServices = onOpenServices
+			onOpenServices = onOpenServices,
+			onOpenClients = {
+				vm.refreshClients()
+				showClients = true
+			}
 		)
 	}
 
@@ -164,6 +176,14 @@ fun DashboardScreen(
 			onDismiss = { confirmUpdate = false }
 		)
 	}
+
+	if (showClients) {
+		ClientsDialog(
+			state = clientsState,
+			onRetry = { vm.refreshClients() },
+			onDismiss = { showClients = false }
+		)
+	}
 }
 
 @Composable
@@ -174,7 +194,8 @@ private fun DashboardContent(
 	onBackup: () -> Unit,
 	onUpdate: () -> Unit,
 	onOpenWeb: () -> Unit,
-	onOpenServices: () -> Unit
+	onOpenServices: () -> Unit,
+	onOpenClients: () -> Unit
 ) {
 	var now by remember { mutableStateOf(System.currentTimeMillis()) }
 	LaunchedEffect(Unit) {
@@ -196,8 +217,8 @@ private fun DashboardContent(
 
 		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 			MetricTile(
-				label = "CPU load",
-				value = "%.2f".format(Locale.US, data.cpuLoad),
+				label = "Нагрузка ЦП",
+				value = "${data.cpuPercent}%",
 				icon = Icons.Outlined.Speed,
 				tint = MaterialTheme.colorScheme.primary,
 				modifier = Modifier.weight(1f)
@@ -224,7 +245,8 @@ private fun DashboardContent(
 				value = data.clients?.toString() ?: "—",
 				icon = Icons.Outlined.Devices,
 				tint = kokaGreen(),
-				modifier = Modifier.weight(1f)
+				modifier = Modifier.weight(1f),
+				onClick = onOpenClients
 			)
 		}
 
@@ -313,6 +335,98 @@ private fun DashboardContent(
 			modifier = Modifier.fillMaxWidth(),
 			textAlign = androidx.compose.ui.text.style.TextAlign.Center
 		)
+	}
+}
+
+@Composable
+private fun ClientsDialog(
+	state: UiState<List<ClientInfo>>,
+	onRetry: () -> Unit,
+	onDismiss: () -> Unit
+) {
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Клиенты сети") },
+		text = {
+			when (state) {
+				UiState.Idle, UiState.Loading -> Box(
+					modifier = Modifier
+						.fillMaxWidth()
+						.height(120.dp),
+					contentAlignment = Alignment.Center
+				) {
+					CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+				}
+
+				is UiState.Error -> Column {
+					Text(
+						state.message,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.error
+					)
+					Spacer(Modifier.height(8.dp))
+					TextButton(onClick = onRetry) { Text("Повторить") }
+				}
+
+				is UiState.Data -> {
+					if (state.value.isEmpty()) {
+						Text("Активных клиентов не найдено", style = MaterialTheme.typography.bodyMedium)
+					} else {
+						LazyColumn(
+							modifier = Modifier.heightIn(max = 380.dp),
+							verticalArrangement = Arrangement.spacedBy(10.dp)
+						) {
+							items(state.value, key = { it.mac }) { client ->
+								ClientRow(client)
+							}
+						}
+					}
+				}
+			}
+		},
+		confirmButton = {
+			TextButton(onClick = onDismiss) { Text("Закрыть") }
+		}
+	)
+}
+
+@Composable
+private fun ClientRow(client: ClientInfo) {
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		Box(
+			modifier = Modifier
+				.size(34.dp)
+				.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
+			contentAlignment = Alignment.Center
+		) {
+			Icon(
+				Icons.Outlined.Devices,
+				contentDescription = null,
+				tint = MaterialTheme.colorScheme.primary,
+				modifier = Modifier.size(18.dp)
+			)
+		}
+		Spacer(Modifier.width(10.dp))
+		Column(modifier = Modifier.weight(1f)) {
+			Text(
+				client.hostname ?: "Неизвестное устройство",
+				style = MaterialTheme.typography.bodyMedium,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis
+			)
+			Text(
+				client.ip,
+				style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				maxLines = 1
+			)
+			Text(
+				client.mac,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				maxLines = 1
+			)
+		}
 	}
 }
 
@@ -509,12 +623,15 @@ private fun MetricTile(
 	value: String,
 	icon: ImageVector,
 	tint: Color,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	onClick: (() -> Unit)? = null
 ) {
+	val clickable = if (onClick != null) Modifier.clickable { onClick() } else Modifier
 	Column(
 		modifier = modifier
 			.clip(RoundedCornerShape(18.dp))
 			.background(tint.copy(alpha = 0.13f))
+			.then(clickable)
 			.padding(14.dp)
 	) {
 		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
