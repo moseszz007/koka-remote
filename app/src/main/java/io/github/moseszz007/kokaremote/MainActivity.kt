@@ -4,8 +4,11 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -29,6 +32,17 @@ class MainActivity : FragmentActivity() {
 
 		setContent {
 			val mode by vm.themeMode.collectAsState()
+			val dark = when (mode) {
+				"dark" -> true
+				"light" -> false
+				else -> isSystemInDarkTheme()
+			}
+			LaunchedEffect(dark) {
+				WindowCompat.getInsetsController(window, window.decorView).apply {
+					isAppearanceLightStatusBars = !dark
+					isAppearanceLightNavigationBars = !dark
+				}
+			}
 			KokaTheme(mode = mode) {
 				KokaRoot(vm)
 			}

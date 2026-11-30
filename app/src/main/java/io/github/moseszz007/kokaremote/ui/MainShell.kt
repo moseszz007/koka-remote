@@ -38,7 +38,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,12 +52,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.BuildConfig
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
+import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,11 +103,18 @@ fun MainShell(
 			TopAppBar(
 				title = {
 					Column {
-						Text(profile.name, style = MaterialTheme.typography.titleMedium)
+						Text(
+							profile.name,
+							style = MaterialTheme.typography.titleMedium,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
 						Text(
 							profile.displayAddress,
 							style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-							color = MaterialTheme.colorScheme.onSurfaceVariant
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
 						)
 					}
 				},
@@ -248,7 +257,7 @@ private fun MoreScreen(
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
 		MoreRow("Выйти из сессии", "Забыть cookie и session на этом устройстве", Icons.Outlined.Logout, onLogout)
-		MoreRow("О приложении", "WRT Remote 0.2.0", Icons.Outlined.Info, { about = true })
+		MoreRow("О приложении", "WRT Remote ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, { about = true })
 	}
 
 	if (about) {
@@ -258,7 +267,7 @@ private fun MoreScreen(
 			text = {
 				Text(
 					"Android-клиент для OpenWrt/LuCI в стиле темы Koka.\n\n" +
-						"Версия 0.2.0 (MVP).\n" +
+						"Версия ${BuildConfig.VERSION_NAME} (MVP).\n" +
 						"Нативные экраны + WebView для полного LuCI."
 				)
 			},
@@ -304,6 +313,8 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val theme by vm.themeMode.collectAsStateWithLifecycle()
 	val monitor by vm.monitorEnabled.collectAsStateWithLifecycle()
 	val context = androidx.compose.ui.platform.LocalContext.current
+
+	LaunchedEffect(Unit) { vm.syncSettings() }
 
 	val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
 		androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -356,7 +367,7 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 							color = MaterialTheme.colorScheme.onSurfaceVariant
 						)
 					}
-					Switch(checked = biometric, onCheckedChange = { vm.setBiometric(it) })
+					KokaSwitch(checked = biometric, onCheckedChange = { vm.setBiometric(it) })
 				}
 			}
 
@@ -370,7 +381,7 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 							color = MaterialTheme.colorScheme.onSurfaceVariant
 						)
 					}
-					Switch(
+					KokaSwitch(
 						checked = monitor,
 						onCheckedChange = { enabled ->
 							if (enabled) enableMonitor() else vm.setMonitor(false)
@@ -384,8 +395,8 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 				Spacer(Modifier.height(8.dp))
 				listOf(
 					"system" to "Как в системе",
-					"dark" to "Тёмная Koka",
-					"light" to "Светлая Koka"
+					"dark" to "Тёмная",
+					"light" to "Светлая"
 				).forEach { (value, label) ->
 					Row(
 						verticalAlignment = Alignment.CenterVertically,

@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.ErrorState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
+import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
@@ -55,6 +55,7 @@ import io.github.moseszz007.kokaremote.ui.components.formatUptime
 fun InterfacesScreen(vm: MainViewModel) {
 	val state by vm.interfaces.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<IfaceInfo?>(null) }
+	var toggle by remember { mutableStateOf<IfaceInfo?>(null) }
 
 	when (val s = state) {
 		UiState.Idle, UiState.Loading -> LoadingState()
@@ -72,7 +73,7 @@ fun InterfacesScreen(vm: MainViewModel) {
 						InterfaceCard(
 							iface = iface,
 							onRestart = { restart = iface },
-							onToggle = { vm.setInterface(iface.name, !iface.up) }
+							onToggle = { toggle = iface }
 						)
 					}
 				}
@@ -88,6 +89,21 @@ fun InterfacesScreen(vm: MainViewModel) {
 			danger = true,
 			onConfirm = { vm.restartInterface(iface.name) },
 			onDismiss = { restart = null }
+		)
+	}
+
+	toggle?.let { iface ->
+		ConfirmDialog(
+			title = if (iface.up) "Выключить ${iface.name}?" else "Включить ${iface.name}?",
+			text = if (iface.up) {
+				"Интерфейс будет выключен. Если через него идёт ваш доступ к роутеру, связь прервётся."
+			} else {
+				"Интерфейс будет включён на роутере."
+			},
+			confirmLabel = if (iface.up) "Выключить" else "Включить",
+			danger = iface.up,
+			onConfirm = { vm.setInterface(iface.name, !iface.up) },
+			onDismiss = { toggle = null }
 		)
 	}
 }
@@ -208,7 +224,7 @@ private fun RadioCard(radio: RadioInfo, onEdit: () -> Unit, onGuest: (Boolean) -
 		if (radio.guest && radio.guestSectionId != null) {
 			Spacer(Modifier.height(8.dp))
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				Switch(
+				KokaSwitch(
 					checked = radio.guestEnabled,
 					onCheckedChange = onGuest
 				)

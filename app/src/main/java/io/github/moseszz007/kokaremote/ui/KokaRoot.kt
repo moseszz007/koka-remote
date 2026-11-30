@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
+import io.github.moseszz007.kokaremote.ui.theme.KokaTheme
 
 @Composable
 fun KokaRoot(vm: MainViewModel) {
@@ -56,11 +57,14 @@ fun KokaRoot(vm: MainViewModel) {
 					}
 					LoadingState()
 				} else {
-					MainShell(
-						vm = vm,
-						profile = profile,
-						onSwitch = { route = "routers" }
-					)
+					val mode by vm.themeMode.collectAsStateWithLifecycle()
+					KokaTheme(mode = mode, accent = avatarForProfile(profile).color) {
+						MainShell(
+							vm = vm,
+							profile = profile,
+							onSwitch = { route = "routers" }
+						)
+					}
 				}
 			}
 		}

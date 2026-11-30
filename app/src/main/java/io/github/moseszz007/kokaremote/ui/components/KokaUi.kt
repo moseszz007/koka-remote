@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,9 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.moseszz007.kokaremote.ui.theme.KokaGreenColor
 import io.github.moseszz007.kokaremote.ui.theme.KokaRedColor
+import io.github.moseszz007.kokaremote.ui.theme.kokaGreen
+import io.github.moseszz007.kokaremote.ui.theme.kokaRed
 
 @Composable
 fun KokaCard(
@@ -87,9 +94,10 @@ fun StatusPill(
 	online: Boolean,
 	textOn: String = "онлайн",
 	textOff: String = "нет связи",
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	tint: Color? = null
 ) {
-	val color = if (online) KokaGreenColor else KokaRedColor
+	val color = tint ?: if (online) kokaGreen() else kokaRed()
 	val dotAlpha = if (online) {
 		val transition = rememberInfiniteTransition(label = "status-dot")
 		val pulse by transition.animateFloat(
@@ -120,9 +128,39 @@ fun StatusPill(
 		Text(
 			text = if (online) textOn else textOff,
 			style = MaterialTheme.typography.labelSmall,
-			color = color
+			color = color,
+			maxLines = 1
 		)
 	}
+}
+
+/** Переключатель с контрастным треком: виден и на тёмной, и на светлой теме. */
+@Composable
+fun KokaSwitch(
+	checked: Boolean,
+	onCheckedChange: ((Boolean) -> Unit)?,
+	modifier: Modifier = Modifier,
+	enabled: Boolean = true
+) {
+	Switch(
+		checked = checked,
+		onCheckedChange = onCheckedChange,
+		modifier = modifier,
+		enabled = enabled,
+		colors = SwitchDefaults.colors(
+			checkedThumbColor = Color.White,
+			checkedTrackColor = MaterialTheme.colorScheme.primary,
+			checkedBorderColor = MaterialTheme.colorScheme.primary,
+			checkedIconColor = MaterialTheme.colorScheme.primary,
+			uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+			uncheckedTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f),
+			uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f),
+			uncheckedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+			disabledUncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+			disabledUncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+			disabledUncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+		)
+	)
 }
 
 @Composable
@@ -146,14 +184,18 @@ fun LabelValue(label: String, value: String, mono: Boolean = true) {
 				fontFamily = FontFamily.Monospace,
 				fontWeight = FontWeight.SemiBold
 			) else MaterialTheme.typography.bodySmall,
-			color = MaterialTheme.colorScheme.onSurface
+			color = MaterialTheme.colorScheme.onSurface,
+			modifier = Modifier.weight(1f),
+			textAlign = TextAlign.End,
+			maxLines = 2,
+			overflow = TextOverflow.Ellipsis
 		)
 	}
 }
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
-	Box(modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+	Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
 		CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
 	}
 }

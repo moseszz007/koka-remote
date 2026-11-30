@@ -12,7 +12,8 @@ data class RouterProfile(
 	val https: Boolean = false,
 	val username: String = "root",
 	val allowSelfSigned: Boolean = true,
-	val updateCommand: String = ""
+	val updateCommand: String = "",
+	val avatar: String = ""
 ) {
 	val baseUrl: String
 		get() {
@@ -103,6 +104,12 @@ fun Throwable.userMessage(): String = when (this) {
 	is java.net.ConnectException -> "Не удалось подключиться к роутеру"
 	is java.net.SocketTimeoutException -> "Роутер не отвечает"
 	is javax.net.ssl.SSLException -> "Ошибка TLS: ${message ?: "сертификат не принят"}"
-	is IOException -> message ?: "Ошибка сети"
+	is IOException -> when {
+		message?.contains("Access denied", ignoreCase = true) == true ->
+			"Нет прав LuCI на это действие. Разрешите ACL для пользователя роутера."
+		message?.contains("Not found", ignoreCase = true) == true ->
+			"Объект не найден на роутере"
+		else -> message ?: "Ошибка сети"
+	}
 	else -> message ?: "Неизвестная ошибка"
 }

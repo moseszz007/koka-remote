@@ -65,7 +65,7 @@ fun WebSettingsScreen(vm: MainViewModel, profile: RouterProfile, onBack: () -> U
 			settings.loadWithOverviewMode = true
 			settings.useWideViewPort = true
 			settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-			settings.userAgentString = settings.userAgentString + " KokaRemote/0.1"
+			settings.userAgentString = settings.userAgentString + " WRT-Remote/0.2.2"
 
 			CookieManager.getInstance().setAcceptCookie(true)
 

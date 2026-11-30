@@ -3,6 +3,8 @@ package io.github.moseszz007.kokaremote.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,17 +18,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,8 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,10 +49,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +64,7 @@ import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
-import io.github.moseszz007.kokaremote.ui.components.StatusPill
+import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.util.BiometricGate
 import io.github.moseszz007.kokaremote.util.QrPayload
 import java.util.UUID
@@ -75,6 +81,7 @@ fun RouterListScreen(
 	val context = androidx.compose.ui.platform.LocalContext.current
 	val biometric by vm.biometricEnabled.collectAsStateWithLifecycle()
 	var toDelete by remember { mutableStateOf<RouterProfile?>(null) }
+	var avatarEdit by remember { mutableStateOf<RouterProfile?>(null) }
 
 	fun open(profile: RouterProfile) {
 		val activity = context as? FragmentActivity
@@ -120,6 +127,7 @@ fun RouterListScreen(
 						profile = profile,
 						active = profile.id == activeId,
 						onClick = { open(profile) },
+						onAvatar = { avatarEdit = profile },
 						onDelete = { toDelete = profile }
 					)
 				}
@@ -137,6 +145,84 @@ fun RouterListScreen(
 			onDismiss = { toDelete = null }
 		)
 	}
+
+	avatarEdit?.let { profile ->
+		AvatarPickerDialog(
+			profile = profile,
+			onPick = { id ->
+				vm.updateRouter(profile.copy(avatar = id))
+				avatarEdit = null
+			},
+			onDismiss = { avatarEdit = null }
+		)
+	}
+}
+
+@Composable
+private fun AvatarPickerDialog(
+	profile: RouterProfile,
+	onPick: (String) -> Unit,
+	onDismiss: () -> Unit
+) {
+	val selected = avatarForProfile(profile)
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Аватар роутера") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+				Text(
+					"Акцентный цвет приложения подстроится под выбранный аватар.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				RouterAvatars.chunked(4).forEach { rowAvatars ->
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						horizontalArrangement = Arrangement.spacedBy(8.dp)
+					) {
+						rowAvatars.forEach { avatar ->
+							val isSelected = avatar.id == selected.id
+							Column(
+								modifier = Modifier.weight(1f),
+								horizontalAlignment = Alignment.CenterHorizontally
+							) {
+								Box(
+									modifier = Modifier
+										.size(52.dp)
+										.background(avatar.color, CircleShape)
+										.border(
+											width = if (isSelected) 3.dp else 1.dp,
+											color = if (isSelected) MaterialTheme.colorScheme.onSurface
+											else MaterialTheme.colorScheme.outline,
+											shape = CircleShape
+										)
+										.clickable { onPick(avatar.id) },
+									contentAlignment = Alignment.Center
+								) {
+									Icon(
+										avatar.icon,
+										contentDescription = avatar.label,
+										tint = Color(0xFF07101F)
+									)
+								}
+								Spacer(Modifier.size(4.dp))
+								Text(
+									avatar.label,
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis
+								)
+							}
+						}
+					}
+				}
+			}
+		},
+		confirmButton = {
+			TextButton(onClick = onDismiss) { Text("Готово") }
+		}
+	)
 }
 
 @Composable
@@ -144,42 +230,62 @@ private fun RouterCard(
 	profile: RouterProfile,
 	active: Boolean,
 	onClick: () -> Unit,
+	onAvatar: () -> Unit,
 	onDelete: () -> Unit
 ) {
+	val avatar = avatarForProfile(profile)
 	KokaCard(onClick = onClick) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Box(
 				modifier = Modifier
-					.size(42.dp)
-					.background(
-						MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-						RoundedCornerShape(12.dp)
-					),
+					.size(46.dp)
+					.background(avatar.color, CircleShape),
 				contentAlignment = Alignment.Center
 			) {
 				Icon(
-					Icons.Outlined.Router,
+					avatar.icon,
 					contentDescription = null,
-					tint = MaterialTheme.colorScheme.primary
+					tint = Color(0xFF07101F),
+					modifier = Modifier.size(24.dp)
 				)
 			}
 
 			Spacer(Modifier.width(12.dp))
 
 			Column(modifier = Modifier.weight(1f)) {
-				Text(
-					text = profile.name,
-					style = MaterialTheme.typography.titleMedium
-				)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						text = profile.name,
+						style = MaterialTheme.typography.titleMedium,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+						modifier = Modifier.weight(1f, fill = false)
+					)
+					if (active) {
+						Spacer(Modifier.width(6.dp))
+						Icon(
+							Icons.Outlined.CheckCircle,
+							contentDescription = "Активен",
+							tint = avatar.color,
+							modifier = Modifier.size(16.dp)
+						)
+					}
+				}
 				Text(
 					text = profile.displayAddress,
 					style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-					color = MaterialTheme.colorScheme.onSurfaceVariant
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis
 				)
 			}
 
-			if (active) {
-				StatusPill(online = true, textOn = "активен", textOff = "активен")
+			IconButton(onClick = onAvatar) {
+				Icon(
+					Icons.Outlined.Palette,
+					contentDescription = "Аватар",
+					tint = MaterialTheme.colorScheme.onSurfaceVariant
+				)
 			}
 
 			IconButton(onClick = onDelete) {
@@ -287,7 +393,7 @@ fun AddRouterScreen(
 			}
 
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				Switch(
+				KokaSwitch(
 					checked = https,
 					onCheckedChange = {
 						https = it
@@ -300,7 +406,7 @@ fun AddRouterScreen(
 
 			if (https) {
 				Row(verticalAlignment = Alignment.CenterVertically) {
-					Switch(checked = selfSigned, onCheckedChange = { selfSigned = it })
+					KokaSwitch(checked = selfSigned, onCheckedChange = { selfSigned = it })
 					Spacer(Modifier.width(8.dp))
 					Text("Доверять самоподписанному сертификату (TOFU)")
 				}

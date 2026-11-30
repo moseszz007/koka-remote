@@ -18,7 +18,7 @@ object BiometricGate {
 
 	fun authenticate(
 		activity: FragmentActivity,
-		title: String = "Koka Remote",
+		title: String = "WRT Remote",
 		subtitle: String = "Подтвердите доступ к роутеру",
 		onSuccess: () -> Unit,
 		onError: (String) -> Unit

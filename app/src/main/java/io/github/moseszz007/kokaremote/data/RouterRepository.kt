@@ -130,28 +130,50 @@ class RouterRepository(
 	}
 
 	suspend fun interfaces(profile: RouterProfile): List<IfaceInfo> {
-		val root = client(profile).ubus("network.interface", "dump").jsonObject
+		val c = client(profile)
+		val root = c.ubus("network.interface", "dump").jsonObject
 		val array = root["interface"]?.jsonArray ?: JsonArray(emptyList())
+		val netDev = parseNetDev(readText(c, "/proc/net/dev"))
 
 		return array.mapNotNull { el ->
 			val o = el as? JsonObject ?: return@mapNotNull null
 			val stats = o["statistics"]?.jsonObject
+			val device = o.str("device")
+			val counters = device?.let { netDev[it] }
+				?: o.str("l3_device")?.let { netDev[it] }
+				?: o.str("interface")?.let { netDev[it] }
 			IfaceInfo(
 				name = o.str("interface") ?: return@mapNotNull null,
 				up = o.bool("up") == true,
 				proto = o.str("proto"),
-				device = o.str("device"),
+				device = device,
 				ipv4 = o.firstIpv4(),
-				rxBytes = stats?.get("rx_bytes")?.jsonPrimitive?.longOrNull ?: 0L,
-				txBytes = stats?.get("tx_bytes")?.jsonPrimitive?.longOrNull ?: 0L,
+				rxBytes = stats?.get("rx_bytes")?.jsonPrimitive?.longOrNull ?: counters?.first ?: 0L,
+				txBytes = stats?.get("tx_bytes")?.jsonPrimitive?.longOrNull ?: counters?.second ?: 0L,
 				uptime = o.long("uptime") ?: 0L
 			)
 		}.sortedWith(compareByDescending<IfaceInfo> { it.up }.thenBy { it.name })
 	}
 
+	private fun parseNetDev(text: String?): Map<String, Pair<Long, Long>> {
+		if (text == null) return emptyMap()
+		val result = mutableMapOf<String, Pair<Long, Long>>()
+		text.lineSequence().drop(2).forEach { line ->
+			val parts = line.trim().split(Regex("\\s+"))
+			if (parts.size < 10) return@forEach
+			val name = parts[0].removeSuffix(":")
+			val rx = parts[1].toLongOrNull() ?: return@forEach
+			val tx = parts[9].toLongOrNull() ?: return@forEach
+			result[name] = rx to tx
+		}
+		return result
+	}
+
 	suspend fun radios(profile: RouterProfile): List<RadioInfo> {
 		val c = client(profile)
-		val devicesRoot = c.ubus("iwinfo", "devices").jsonObject
+		// На роутерах без Wi-Fi или с урезанным ACL iwinfo недоступен — это не ошибка.
+		val devicesRoot = runCatching { c.ubus("iwinfo", "devices").jsonObject }.getOrNull()
+			?: return emptyList()
 		val devices = devicesRoot["devices"]?.jsonArray ?: JsonArray(emptyList())
 
 		val names = devices.mapNotNull { el ->
@@ -201,7 +223,7 @@ class RouterRepository(
 			put("values", values)
 		})
 		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
-		c.exec("wifi", "reload")
+		reloadWireless(c)
 	}
 
 	suspend fun setGuest(profile: RouterProfile, sectionId: String, enabled: Boolean) {
@@ -212,7 +234,18 @@ class RouterRepository(
 			put("values", buildJsonObject { put("disabled", if (enabled) "0" else "1") })
 		})
 		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
-		c.exec("wifi", "reload")
+		reloadWireless(c)
+	}
+
+	private suspend fun reloadWireless(c: LuciClient) {
+		// file.exec часто закрыт ACL, а luci.setInitAction доступен обычному root-сеансу.
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "network")
+				put("action", "reload")
+			})
+		}
+		runCatching { c.exec("wifi", "reload") }
 	}
 
 	suspend fun services(profile: RouterProfile): List<ServiceInfo> {
@@ -232,6 +265,17 @@ class RouterRepository(
 
 	suspend fun serviceAction(profile: RouterProfile, name: String, action: String): ExecResult {
 		val c = client(profile)
+
+		// Основной путь: ubus luci.setInitAction (работает при обычном ACL root).
+		val viaLuci = runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", name)
+				put("action", action)
+			})
+		}.getOrNull()
+		val luciOk = viaLuci?.jsonObject?.get("result")?.jsonPrimitive?.booleanOrNull == true
+		if (luciOk) return ExecResult(0, "", "")
+
 		val result = c.exec("/etc/init.d/$name", action)
 		if (result.code != 0 && action != "stop" && action != "disable") {
 			val fallback = c.exec("/etc/init.d/$name", "reload")
@@ -246,9 +290,23 @@ class RouterRepository(
 
 	suspend fun restartInterface(profile: RouterProfile, name: String) {
 		val c = client(profile)
-		c.ubus("network.interface.$name", "down")
+		val downOk = runCatching { c.ubus("network.interface.$name", "down") }.isSuccess
+		if (!downOk) {
+			reloadNetwork(c)
+			return
+		}
 		delay(1200)
-		c.ubus("network.interface.$name", "up")
+		runCatching { c.ubus("network.interface.$name", "up") }
+			.onFailure { reloadNetwork(c) }
+	}
+
+	private suspend fun reloadNetwork(c: LuciClient) {
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "network")
+				put("action", "reload")
+			})
+		}
 	}
 
 	suspend fun reboot(profile: RouterProfile) {
@@ -262,7 +320,25 @@ class RouterRepository(
 
 	suspend fun updateLists(profile: RouterProfile): String {
 		val command = profile.updateCommand.ifBlank { "/etc/init.d/zapret restart" }
-		val result = client(profile).exec("/bin/sh", "-c", command)
+		val c = client(profile)
+
+		// Команды вида /etc/init.d/<служба> <действие> умеет выполнять luci.setInitAction.
+		val init = INIT_COMMAND_RE.matchEntire(command.trim())
+		if (init != null) {
+			val name = init.groupValues[1]
+			val action = init.groupValues[2]
+			val viaLuci = runCatching {
+				c.ubus("luci", "setInitAction", buildJsonObject {
+					put("name", name)
+					put("action", action)
+				})
+			}.getOrNull()
+			if (viaLuci?.jsonObject?.get("result")?.jsonPrimitive?.booleanOrNull == true) {
+				return "Служба $name: $action"
+			}
+		}
+
+		val result = c.exec("/bin/sh", "-c", command)
 		if (result.code != 0) {
 			throw IOException(result.stderr.ifBlank { "Команда завершилась с кодом ${result.code}" })
 		}
@@ -318,6 +394,8 @@ class RouterRepository(
 		val disabled: Boolean
 	)
 }
+
+private val INIT_COMMAND_RE = Regex("""^/etc/init\.d/([\w.-]+)\s+(start|stop|restart|reload)$""")
 
 private fun JsonObject.str(key: String): String? =
 	this[key]?.jsonPrimitive?.contentOrNull

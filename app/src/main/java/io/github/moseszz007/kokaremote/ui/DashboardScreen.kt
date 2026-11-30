@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.moseszz007.kokaremote.data.Dashboard
@@ -73,8 +74,8 @@ import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
 import io.github.moseszz007.kokaremote.ui.components.StatusPill
 import io.github.moseszz007.kokaremote.ui.components.formatUptime
-import io.github.moseszz007.kokaremote.ui.theme.KokaAmberColor
-import io.github.moseszz007.kokaremote.ui.theme.KokaGreenColor
+import io.github.moseszz007.kokaremote.ui.theme.kokaAmber
+import io.github.moseszz007.kokaremote.ui.theme.kokaGreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.text.SimpleDateFormat
@@ -215,14 +216,14 @@ private fun DashboardContent(
 				label = "Температура",
 				value = data.temperature?.let { "%.1f°".format(Locale.US, it) } ?: "—",
 				icon = Icons.Outlined.Thermostat,
-				tint = KokaAmberColor,
+				tint = kokaAmber(),
 				modifier = Modifier.weight(1f)
 			)
 			MetricTile(
 				label = "Клиенты",
 				value = data.clients?.toString() ?: "—",
 				icon = Icons.Outlined.Devices,
-				tint = KokaGreenColor,
+				tint = kokaGreen(),
 				modifier = Modifier.weight(1f)
 			)
 		}
@@ -267,7 +268,7 @@ private fun DashboardContent(
 							modifier = Modifier
 								.size(8.dp)
 								.background(
-									if (service.running) KokaGreenColor else MaterialTheme.colorScheme.error,
+									if (service.running) kokaGreen() else MaterialTheme.colorScheme.error,
 									CircleShape
 								)
 						)
@@ -275,12 +276,15 @@ private fun DashboardContent(
 						Text(
 							service.name,
 							style = MaterialTheme.typography.bodyMedium,
-							modifier = Modifier.weight(1f)
+							modifier = Modifier.weight(1f),
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
 						)
 						Text(
 							if (service.running) "работает" else "остановлена",
 							style = MaterialTheme.typography.labelSmall,
-							color = if (service.running) KokaGreenColor else MaterialTheme.colorScheme.onSurfaceVariant
+							color = if (service.running) kokaGreen() else MaterialTheme.colorScheme.onSurfaceVariant,
+							maxLines = 1
 						)
 					}
 				}
@@ -296,7 +300,7 @@ private fun DashboardContent(
 			}
 			Spacer(Modifier.height(10.dp))
 			Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-				ActionTile("Обновить списки", Icons.Outlined.Sync, KokaAmberColor, Modifier.weight(1f), onUpdate)
+				ActionTile("Обновить списки", Icons.Outlined.Sync, kokaAmber(), Modifier.weight(1f), onUpdate)
 				ActionTile("Перезагрузка", Icons.Outlined.PowerSettingsNew, MaterialTheme.colorScheme.error, Modifier.weight(1f), onReboot)
 			}
 		}
@@ -369,41 +373,49 @@ private fun HeroCard(data: Dashboard, liveUptime: Long) {
 					Text(
 						text = data.hostname,
 						style = MaterialTheme.typography.headlineSmall,
-						color = Color.White
+						color = Color.White,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis
 					)
 					Text(
 						text = data.model ?: "OpenWrt",
 						style = MaterialTheme.typography.bodySmall,
-						color = Color.White.copy(alpha = 0.66f)
+						color = Color.White.copy(alpha = 0.66f),
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis
 					)
 				}
 
+				Spacer(Modifier.width(8.dp))
 				StatusPill(online = data.wanUp)
 			}
 
 			Spacer(Modifier.height(18.dp))
 
 			Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-				HeroStat("Аптайм", formatUptime(liveUptime))
-				HeroStat("Темп.", data.temperature?.let { "%.1f °C".format(Locale.US, it) } ?: "—")
-				HeroStat("Сеть", if (data.wanUp) "онлайн" else "нет")
+				HeroStat("Аптайм", formatUptime(liveUptime), Modifier.weight(1f))
+				HeroStat("Темп.", data.temperature?.let { "%.1f °C".format(Locale.US, it) } ?: "—", Modifier.weight(1f))
+				HeroStat("Сеть", if (data.wanUp) "онлайн" else "нет", Modifier.weight(1f))
 			}
 		}
 	}
 }
 
 @Composable
-private fun HeroStat(label: String, value: String) {
-	Column {
+private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier) {
+	Column(modifier = modifier) {
 		Text(
 			label.uppercase(),
 			style = MaterialTheme.typography.labelSmall,
-			color = Color.White.copy(alpha = 0.55f)
+			color = Color.White.copy(alpha = 0.55f),
+			maxLines = 1
 		)
 		Text(
 			value,
 			style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-			color = Color.White
+			color = Color.White,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis
 		)
 	}
 }
@@ -510,14 +522,18 @@ private fun MetricTile(
 		Text(
 			label.uppercase(),
 			style = MaterialTheme.typography.labelSmall,
-			color = MaterialTheme.colorScheme.onSurfaceVariant
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis
 		)
 		Text(
 			value,
 			style = MaterialTheme.typography.titleLarge.copy(
 				fontFamily = FontFamily.Monospace,
 				fontWeight = FontWeight.Bold
-			)
+			),
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis
 		)
 	}
 }
@@ -543,7 +559,10 @@ private fun ActionTile(
 		Text(
 			title,
 			style = MaterialTheme.typography.bodySmall,
-			color = MaterialTheme.colorScheme.onSurface
+			color = MaterialTheme.colorScheme.onSurface,
+			modifier = Modifier.weight(1f),
+			maxLines = 2,
+			overflow = TextOverflow.Ellipsis
 		)
 	}
 }

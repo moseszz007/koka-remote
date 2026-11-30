@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Foreground адаптивной иконки. Вся графика держится внутри безопасной
+  зоны 66x66 dp (центр 54,54), чтобы маска Android не обрезала дуги.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
 	android:width="108dp"
 	android:height="108dp"
@@ -6,25 +10,34 @@
 	android:viewportHeight="108">
 
 	<path
-		android:fillColor="#13243B"
-		android:pathData="M54,54m-40,0a40,40 0 1,0 80,0a40,40 0 1,0 -80,0" />
+		android:fillColor="#00000000"
+		android:strokeColor="#FFFFFF"
+		android:strokeWidth="1.4"
+		android:strokeAlpha="0.08"
+		android:pathData="M54,54m-31,0a31,31 0 1,0 62,0a31,31 0 1,0 -62,0" />
 
-	<group
-		android:scaleX="0.9"
-		android:scaleY="0.9"
-		android:translateX="14"
-		android:translateY="9">
+	<path
+		android:fillColor="#00000000"
+		android:strokeColor="#00D4FF"
+		android:strokeWidth="5.5"
+		android:strokeLineCap="round"
+		android:pathData="M31.5,51 A26,26 0 0 1 76.5,51" />
 
-		<path
-			android:fillColor="#00D4FF"
-			android:pathData="m40.5 50.8a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2m-40.5-33.9 7 6.8a47.5 47.5 0 0 1 67.2 0l7-6.8a57.2 57.2 0 0 0-81.2 0" />
+	<path
+		android:fillColor="#00000000"
+		android:strokeColor="#7AA2FF"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:pathData="M39.3,55.5 A17,17 0 0 1 68.7,55.5" />
 
-		<path
-			android:fillColor="#7AA2FF"
-			android:pathData="m12.5 29.2 6.8 7a30 30 0 0 1 42.6 0l6.8-7a39.7 39.7 0 0 0-56.3 0" />
+	<path
+		android:fillColor="#00000000"
+		android:strokeColor="#B39CFF"
+		android:strokeWidth="4.5"
+		android:strokeLineCap="round"
+		android:pathData="M47.1,60 A8,8 0 0 1 60.9,60" />
 
-		<path
-			android:fillColor="#B39CFF"
-			android:pathData="m24.8 41.6 6.8 6.9a12.6 12.6 0 0 1 18 0l6.8-6.9a22.3 22.3 0 0 0-31.6 0" />
-	</group>
+	<path
+		android:fillColor="#00D4FF"
+		android:pathData="M54,71.5m-3.4,0a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0" />
 </vector>

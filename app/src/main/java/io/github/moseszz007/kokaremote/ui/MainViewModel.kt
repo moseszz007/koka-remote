@@ -296,6 +296,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		if (enabled) MonitorService.start(ctx) else MonitorService.stop(ctx)
 	}
 
+	/** Подтянуть настройки, изменённые вне UI (например, кнопкой «Остановить» в уведомлении). */
+	fun syncSettings() {
+		biometricEnabled.value = settings.biometricEnabled
+		themeMode.value = settings.themeMode
+		monitorEnabled.value = settings.monitorEnabled
+	}
+
 	private fun <T> load(
 		state: MutableStateFlow<UiState<T>>,
 		silent: Boolean = false,
