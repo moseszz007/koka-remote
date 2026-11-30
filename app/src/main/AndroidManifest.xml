@@ -43,7 +43,7 @@
 			android:exported="true">
 			<intent-filter>
 				<action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-				<action android:name="io.github.moseszz007.kokaremote.REFRESH" />
+				<action android:name="io.github.moseszz007.wrtremote.REFRESH" />
 			</intent-filter>
 			<meta-data
 				android:name="android.appwidget.provider"

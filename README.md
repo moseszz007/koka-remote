@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать MVP APK:** [WRT-Remote-0.2.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases)
+**Скачать MVP APK:** [WRT-Remote-0.2.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.2.0-mvp/WRT-Remote-0.2.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -77,8 +77,10 @@ Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 - Загрузка файлов через WebView (прошивка, пакеты) не настроена.
 - Команда обновления списков по умолчанию `/etc/init.d/zapret restart`;
   её можно изменить в профиле роутера.
-- Виджет обновляется не чаще раза в 15 минут (ограничение WorkManager).
-- Нет push с роутера; для уведомлений нужны ntfy/Telegram или foreground-service.
+- Виджет обновляется раз в 15 минут (ограничение WorkManager).
+- Уведомления работают через foreground-мониторинг (проверка раз в 45 секунд):
+  это постоянное уведомление и расход батареи. Настоящего push с роутера нет.
+- Для уведомлений на Android 13+ нужно разрешение POST_NOTIFICATIONS.
 - Строки интерфейса пока в коде на русском; вынос в ресурсы — следующий шаг.
 - Пароль не хранится, поэтому после истечения сессии нужен повторный вход.
 

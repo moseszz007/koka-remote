@@ -91,7 +91,7 @@ class RouterWidgetProvider : AppWidgetProvider() {
 	}
 
 	companion object {
-		const val ACTION_REFRESH = "io.github.moseszz007.kokaremote.REFRESH"
+		const val ACTION_REFRESH = "io.github.moseszz007.wrtremote.REFRESH"
 
 		fun updateAll(context: Context) {
 			val manager = AppWidgetManager.getInstance(context)
