@@ -66,7 +66,7 @@ class MonitorService : Service() {
 							context = this,
 							name = profile.name,
 							wan = if (dashboard.wanUp) (dashboard.wanIp ?: "WAN онлайн") else "WAN нет связи",
-							cpu = dashboard.cpuLoad,
+							cpu = dashboard.cpuPercent / 100.0,
 							memRatio = dashboard.memUsedRatio,
 							clients = dashboard.clients,
 							online = dashboard.wanUp
