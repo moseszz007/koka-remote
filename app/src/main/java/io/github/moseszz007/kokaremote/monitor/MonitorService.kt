@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ class MonitorService : Service() {
 	}
 
 	private suspend fun loop() {
-		while (isActive) {
+		while (currentCoroutineContext().isActive) {
 			try {
 				val app = application as? KokaApp
 				if (app != null) {

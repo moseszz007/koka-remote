@@ -6,7 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.moseszz007.kokaremote.KokaApp
 import io.github.moseszz007.kokaremote.monitor.MonitorService
-import io.github.moseszz007.kokaremote.data.Dashboardimport io.github.moseszz007.kokaremote.data.IfaceInfo
+import io.github.moseszz007.kokaremote.data.Dashboard
+import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
