@@ -197,8 +197,9 @@ class LuciClient(
 				buildJsonObject { put("path", path) }
 			).jsonObject
 
-			val base64 = data["data"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-			android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+			// LuCI отдаёт текстовые файлы как есть, без base64.
+			val text = data["data"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+			text.toByteArray(Charsets.UTF_8)
 		}.getOrNull()
 	}
 

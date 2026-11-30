@@ -1,5 +1,10 @@
 package io.github.moseszz007.kokaremote.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -84,6 +90,21 @@ fun StatusPill(
 	modifier: Modifier = Modifier
 ) {
 	val color = if (online) KokaGreenColor else KokaRedColor
+	val dotAlpha = if (online) {
+		val transition = rememberInfiniteTransition(label = "status-dot")
+		val pulse by transition.animateFloat(
+			initialValue = 0.25f,
+			targetValue = 1f,
+			animationSpec = infiniteRepeatable(
+				animation = tween(900),
+				repeatMode = RepeatMode.Reverse
+			),
+			label = "dot-alpha"
+		)
+		pulse
+	} else {
+		1f
+	}
 	Row(
 		modifier = modifier
 			.background(color.copy(alpha = 0.14f), CircleShape)
@@ -93,7 +114,7 @@ fun StatusPill(
 		Box(
 			modifier = Modifier
 				.size(7.dp)
-				.background(color, CircleShape)
+				.background(color.copy(alpha = dotAlpha), CircleShape)
 		)
 		Spacer(Modifier.width(6.dp))
 		Text(

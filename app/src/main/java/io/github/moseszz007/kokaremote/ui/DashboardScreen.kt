@@ -175,6 +175,15 @@ private fun DashboardContent(
 	onOpenWeb: () -> Unit,
 	onOpenServices: () -> Unit
 ) {
+	var now by remember { mutableStateOf(System.currentTimeMillis()) }
+	LaunchedEffect(Unit) {
+		while (isActive) {
+			delay(1_000)
+			now = System.currentTimeMillis()
+		}
+	}
+	val liveUptime = data.uptime + ((now - data.updatedAt).coerceAtLeast(0) / 1000)
+
 	Column(
 		modifier = Modifier
 			.fillMaxSize()
@@ -182,7 +191,7 @@ private fun DashboardContent(
 			.padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(12.dp)
 	) {
-		HeroCard(data)
+		HeroCard(data, liveUptime)
 
 		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 			MetricTile(
@@ -239,6 +248,13 @@ private fun DashboardContent(
 					SectionTitle("Службы", modifier = Modifier.weight(1f))
 					TextButton(onClick = onOpenServices) { Text("Все") }
 				}
+				Spacer(Modifier.height(4.dp))
+				val runningCount = services.count { it.running }
+				Text(
+					"$runningCount работают · ${services.size - runningCount} остановлены",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
 				Spacer(Modifier.height(4.dp))
 				services.take(6).forEach { service ->
 					Row(
@@ -297,7 +313,7 @@ private fun DashboardContent(
 }
 
 @Composable
-private fun HeroCard(data: Dashboard) {
+private fun HeroCard(data: Dashboard, liveUptime: Long) {
 	val gradient = Brush.linearGradient(
 		listOf(
 			Color(0xFF1B2F55),
@@ -306,14 +322,36 @@ private fun HeroCard(data: Dashboard) {
 		)
 	)
 
+	val shine = rememberInfiniteTransition(label = "hero-shine")
+	val shimmer by shine.animateFloat(
+		initialValue = 0f,
+		targetValue = 1f,
+		animationSpec = infiniteRepeatable(
+			animation = tween(4200, easing = LinearEasing),
+			repeatMode = RepeatMode.Restart
+		),
+		label = "shine"
+	)
+
 	Box(
 		modifier = Modifier
 			.fillMaxWidth()
 			.clip(RoundedCornerShape(24.dp))
 			.background(gradient)
-			.padding(20.dp)
 	) {
-		Column {
+		Canvas(Modifier.matchParentSize()) {
+			val band = size.width * 0.32f
+			val x = -band + (size.width + band * 2f) * shimmer
+			drawRect(
+				brush = Brush.linearGradient(
+					colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
+					start = Offset(x - band, 0f),
+					end = Offset(x + band, size.height)
+				)
+			)
+		}
+
+		Column(modifier = Modifier.padding(20.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Box(
 					modifier = Modifier
@@ -346,7 +384,7 @@ private fun HeroCard(data: Dashboard) {
 			Spacer(Modifier.height(18.dp))
 
 			Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-				HeroStat("Аптайм", formatUptime(data.uptime))
+				HeroStat("Аптайм", formatUptime(liveUptime))
 				HeroStat("Темп.", data.temperature?.let { "%.1f °C".format(Locale.US, it) } ?: "—")
 				HeroStat("Сеть", if (data.wanUp) "онлайн" else "нет")
 			}

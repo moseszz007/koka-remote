@@ -57,23 +57,22 @@ class RouterRepository(
 		val c = client(profile)
 		val info = c.ubus("system", "info").jsonObject
 		val board = runCatching { c.ubus("system", "board").jsonObject }.getOrNull()
-		val wan = runCatching { c.ubus("network.interface.wan", "status").jsonObject }.getOrNull()
-			?: runCatching { c.ubus("network.interface.wwan", "status").jsonObject }.getOrNull()
-			?: runCatching {
-				val dump = c.ubus("network.interface", "dump").jsonObject
-				val list = dump["interface"] as? JsonArray
-				val entries = list?.mapNotNull { it as? JsonObject }.orEmpty()
-				entries.firstOrNull { it.str("interface") == "wan" }
-					?: entries.firstOrNull { it.str("proto") in setOf("pppoe", "dhcp", "dhcpv6") }
-			}.getOrNull()
+		// LuCI ACL не всегда разрешает network.interface.<name>.status,
+		// но dump обычно доступен и содержит адреса, протокол и устройство.
+		val dump = runCatching {
+			val root = c.ubus("network.interface", "dump").jsonObject
+			(root["interface"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+		}.getOrNull().orEmpty()
 
-		val lan = runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
-			?: runCatching {
-				val dump = c.ubus("network.interface", "dump").jsonObject
-				val list = dump["interface"] as? JsonArray
-				list?.mapNotNull { it as? JsonObject }
-					?.firstOrNull { it.str("interface") == "lan" }
-			}.getOrNull()
+		val wan = dump.firstOrNull { it.str("interface") == "wan" }
+			?: runCatching { c.ubus("network.interface.wan", "status").jsonObject }.getOrNull()
+			?: runCatching { c.ubus("network.interface.wwan", "status").jsonObject }.getOrNull()
+			?: dump.firstOrNull {
+				it.str("proto") in setOf("pppoe", "dhcp", "dhcpv6") && it.str("interface") != "lan"
+			}
+
+		val lan = dump.firstOrNull { it.str("interface") == "lan" }
+			?: runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
 		val load = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
 		val memory = info["memory"]?.jsonObject
@@ -92,25 +91,26 @@ class RouterRepository(
 			break
 		}
 
-		val leases = readText(c, "/tmp/dhcp.leases")
+		val leaseMacs = readText(c, "/tmp/dhcp.leases")
 			?.lines()
-			?.count { it.isNotBlank() }
-			?: 0
+			?.mapNotNull { line ->
+				val p = line.trim().split(Regex("\\s+"))
+				p.getOrNull(1)?.takeIf { it.contains(":") }
+			}
+			?.toSet()
+			.orEmpty()
 
-		val arpClients = readText(c, "/proc/net/arp")
+		val arpMacs = readText(c, "/proc/net/arp")
 			?.lines()
 			?.drop(1)
 			?.mapNotNull { line ->
 				val p = line.trim().split(Regex("\\s+"))
-				if (p.size >= 4 && p[0].startsWith("192.168.") &&
-					p[3] != "00:00:00:00:00:00" && p[2].contains("0x2")
-				) p[3] else null
+				if (p.size >= 4 && p[3] != "00:00:00:00:00:00" && p[2].contains("0x2")) p[3] else null
 			}
 			?.toSet()
-			?.size
-			?: 0
+			.orEmpty()
 
-		val clients = maxOf(leases, arpClients)
+		val clients = (leaseMacs + arpMacs).size
 
 		return Dashboard(
 			hostname = info.str("hostname") ?: board?.str("hostname") ?: profile.name,
