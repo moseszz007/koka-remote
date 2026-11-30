@@ -117,8 +117,8 @@ fun WebSettingsScreen(vm: MainViewModel, profile: RouterProfile, onBack: () -> U
 	}
 
 	LaunchedEffect(reloadKey, cookie) {
-		if (!cookie.isNullOrBlank()) {
-			CookieManager.getInstance().setCookie(profile.baseUrl, cookie)
+		cookie?.takeIf { it.isNotBlank() }?.let { value ->
+			CookieManager.getInstance().setCookie(profile.baseUrl, value)
 			CookieManager.getInstance().flush()
 		}
 		webView.loadUrl(profile.baseUrl + "/cgi-bin/luci/")
