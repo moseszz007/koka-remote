@@ -185,12 +185,19 @@ object RouterDiscovery {
 				?.entries
 				?.firstOrNull { it.key.equals("Server", ignoreCase = true) }
 				?.value?.joinToString(" ").orEmpty()
+			val loginRequired = connection.headerFields
+				?.entries
+				?.firstOrNull { it.key.equals("x-luci-login-required", ignoreCase = true) }
+				?.value?.any { it.equals("yes", ignoreCase = true) } == true
 
-			val looksLuci = body.contains("luci", ignoreCase = true) ||
-				body.contains("uhttpd", ignoreCase = true) ||
+			val looksLuci = loginRequired ||
+				body.contains("luci_username", ignoreCase = true) ||
+				body.contains("luci-static", ignoreCase = true) ||
+				body.contains("luci", ignoreCase = true) ||
 				server.contains("uhttpd", ignoreCase = true)
 
-			if (code in 200..399 && looksLuci) {
+			// LuCI на неавторизованный запрос отвечает 403, а не 200/302.
+			if ((code in 200..399 || code == 401 || code == 403) && looksLuci) {
 				val title = TITLE_RE.find(body)?.groupValues?.getOrNull(1)
 					?.trim()
 					?.take(80)
