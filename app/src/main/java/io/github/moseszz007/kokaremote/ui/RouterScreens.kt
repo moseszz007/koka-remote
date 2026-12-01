@@ -25,26 +25,33 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,6 +66,8 @@ import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
 import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.util.BiometricGate
+import io.github.moseszz007.kokaremote.util.RouterDiscovery
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -297,6 +306,61 @@ fun AddRouterScreen(
 	var showPassword by remember { mutableStateOf(false) }
 	var updateCommand by remember { mutableStateOf("") }
 
+	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
+	var finding by remember { mutableStateOf(false) }
+	var deepScanning by remember { mutableStateOf(false) }
+	var discovered by remember { mutableStateOf<List<RouterDiscovery.Found>>(emptyList()) }
+	var searched by remember { mutableStateOf(false) }
+	var scanProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+	fun applyFound(found: RouterDiscovery.Found) {
+		host = found.host
+		port = found.port.toString()
+		https = found.https
+		selfSigned = found.https
+	}
+
+	fun startDiscovery(deep: Boolean) {
+		if (finding) return
+		finding = true
+		deepScanning = deep
+		searched = true
+		discovered = emptyList()
+		scanProgress = null
+
+		scope.launch {
+			try {
+				val results = if (deep) {
+					RouterDiscovery.deep(context) { done, total -> scanProgress = done to total }
+				} else {
+					RouterDiscovery.quick(context)
+				}
+				discovered = results
+
+				// Если адрес ещё дефолтный и найден ровно один роутер — подставляем сразу.
+				if (!deep && results.size == 1 && host.trim() in setOf("", "192.168.1.1")) {
+					applyFound(results.first())
+				}
+			} catch (e: Exception) {
+				discovered = emptyList()
+				Toast.makeText(
+					context,
+					"Поиск не удался: ${e.message ?: "ошибка сети"}",
+					Toast.LENGTH_SHORT
+				).show()
+			} finally {
+				finding = false
+				deepScanning = false
+				scanProgress = null
+			}
+		}
+	}
+
+	LaunchedEffect(Unit) {
+		startDiscovery(deep = false)
+	}
+
 	fun save() {
 		val h = host.trim()
 		if (h.isBlank()) return
@@ -378,6 +442,81 @@ fun AddRouterScreen(
 					KokaSwitch(checked = selfSigned, onCheckedChange = { selfSigned = it })
 					Spacer(Modifier.width(8.dp))
 					Text("Доверять самоподписанному сертификату (TOFU)")
+				}
+			}
+
+			OutlinedButton(
+				onClick = { startDiscovery(deep = false) },
+				enabled = !finding,
+				modifier = Modifier.fillMaxWidth()
+			) {
+				if (finding) {
+					CircularProgressIndicator(
+						modifier = Modifier.size(16.dp),
+						strokeWidth = 2.dp
+					)
+				} else {
+					Icon(Icons.Outlined.Search, contentDescription = null)
+				}
+				Spacer(Modifier.width(8.dp))
+				Text(if (finding) "Ищу роутер в этой сети…" else "Найти роутер в этой сети")
+			}
+
+			if (deepScanning && scanProgress != null) {
+				val (done, total) = scanProgress!!
+				Text(
+					"Проверено $done из $total адресов…",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+
+			if (discovered.isNotEmpty()) {
+				Text(
+					"Найдено в этой сети",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				discovered.forEach { found ->
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.clickable { applyFound(found) }
+							.padding(vertical = 6.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Icon(
+							Icons.Outlined.Router,
+							contentDescription = null,
+							tint = MaterialTheme.colorScheme.primary
+						)
+						Spacer(Modifier.width(10.dp))
+						Column(modifier = Modifier.weight(1f)) {
+							Text(found.host, style = MaterialTheme.typography.titleMedium)
+							Text(
+								"${found.host}:${found.port} · ${if (found.https) "HTTPS" else "HTTP"}",
+								style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+								color = MaterialTheme.colorScheme.onSurfaceVariant
+							)
+						}
+						TextButton(onClick = { applyFound(found) }) {
+							Text("Подставить")
+						}
+					}
+				}
+				if (!finding) {
+					TextButton(onClick = { startDiscovery(deep = true) }) {
+						Text("Искать по всей подсети")
+					}
+				}
+			} else if (searched && !finding) {
+				Text(
+					"Роутер не найден. Проверьте, что телефон подключён к его Wi-Fi.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				TextButton(onClick = { startDiscovery(deep = true) }) {
+					Text("Искать глубже: скан подсети")
 				}
 			}
 
