@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать MVP APK:** [WRT-Remote-0.2.6-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.2.6-mvp/WRT-Remote-0.2.6-debug.apk)
+**Скачать MVP APK:** [WRT-Remote-0.3.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.3.0-mvp/WRT-Remote-0.3.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -13,7 +13,7 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 
 ## Что уже есть
 
-- Список роутеров, добавление по IP/хосту, удаление, выбор активного.
+- Список роутеров, добавление по IP/хосту с **автопоиском в Wi-Fi** (шлюз + LuCI, опционально скан подсети), удаление, выбор активного.
 - **Рисованные аватары-животные**: 12 персонажей в стиле Koka; акцентный цвет приложения берётся из аватара.
 - Вход в LuCI: `POST /cgi-bin/luci`, cookie-сессия, CSRF, восстановление сессии.
 - **ubus JSON-RPC** через `/cgi-bin/luci/admin/ubus`.
