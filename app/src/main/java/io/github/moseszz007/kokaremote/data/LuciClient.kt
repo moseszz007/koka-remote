@@ -157,6 +157,14 @@ class LuciClient(
 
 			root["error"]?.let { err ->
 				val msg = err.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "ошибка ubus"
+				val sessionCritical = obj in setOf("system", "service", "session", "luci", "uci")
+				if (sessionCritical && msg.contains("Access denied", ignoreCase = true)) {
+					// Чаще всего это протухшая сессия после перезапуска rpcd/обновления
+					// темы, а не реальный ACL. Сбрасываем и просим войти заново.
+					session = null
+					store.clearSession(profile.id)
+					throw SessionExpiredException("Сессия устарела — войдите заново")
+				}
 				throw IOException(msg)
 			}
 
