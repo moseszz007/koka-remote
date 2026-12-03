@@ -157,6 +157,12 @@ class LuciClient(
 
 			root["error"]?.let { err ->
 				val msg = err.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "ошибка ubus"
+				if (obj == "log" && msg.contains("Access denied", ignoreCase = true)) {
+					throw IOException(
+						"Журнал недоступен: ACL LuCI не разрешает log.read. " +
+							"Установите на роутер файл koka-remote-log.json и перезапустите rpcd."
+					)
+				}
 				val sessionCritical = obj in setOf("system", "service", "session", "luci", "uci")
 				if (sessionCritical && msg.contains("Access denied", ignoreCase = true)) {
 					// Чаще всего это протухшая сессия после перезапуска rpcd/обновления

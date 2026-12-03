@@ -225,6 +225,7 @@ fun MainShell(
 					vm = vm,
 					onOpenWeb = { showWeb = true },
 					onOpenServices = { tab = 3 },
+					onOpenDhcp = { showDhcp = true },
 					onLogin = { askLogin = true }
 				)
 				1 -> InterfacesScreen(vm = vm)

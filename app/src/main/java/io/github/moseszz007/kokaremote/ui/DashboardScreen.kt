@@ -98,6 +98,7 @@ fun DashboardScreen(
 	vm: MainViewModel,
 	onOpenWeb: () -> Unit,
 	onOpenServices: () -> Unit,
+	onOpenDhcp: () -> Unit,
 	onLogin: () -> Unit
 ) {
 	val state by vm.dashboard.collectAsStateWithLifecycle()
@@ -188,6 +189,10 @@ fun DashboardScreen(
 		ClientsDialog(
 			state = clientsState,
 			onRetry = { vm.refreshClients() },
+			onOpenDhcp = {
+				showClients = false
+				onOpenDhcp()
+			},
 			onDismiss = { showClients = false }
 		)
 	}
@@ -396,6 +401,7 @@ private fun DashboardContent(
 private fun ClientsDialog(
 	state: UiState<List<ClientInfo>>,
 	onRetry: () -> Unit,
+	onOpenDhcp: () -> Unit,
 	onDismiss: () -> Unit
 ) {
 	var query by remember { mutableStateOf("") }
@@ -472,6 +478,9 @@ private fun ClientsDialog(
 		},
 		confirmButton = {
 			TextButton(onClick = onDismiss) { Text("Закрыть") }
+		},
+		dismissButton = {
+			TextButton(onClick = onOpenDhcp) { Text("Резервы IP") }
 		}
 	)
 }
