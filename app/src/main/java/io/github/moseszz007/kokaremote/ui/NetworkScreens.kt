@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.ErrorState
@@ -287,6 +289,7 @@ private fun WifiEditDialog(
 @Composable
 fun ServicesScreen(vm: MainViewModel) {
 	val state by vm.services.collectAsStateWithLifecycle()
+	val zapret by vm.zapret.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<ServiceInfo?>(null) }
 	var toggle by remember { mutableStateOf<ServiceInfo?>(null) }
 	var query by remember { mutableStateOf("") }
@@ -294,6 +297,8 @@ fun ServicesScreen(vm: MainViewModel) {
 	val critical = remember {
 		setOf("dnsmasq", "network", "firewall", "dropbear", "uhttpd")
 	}
+
+	LaunchedEffect(Unit) { vm.refreshZapret() }
 
 	when (val s = state) {
 		UiState.Idle, UiState.Loading -> LoadingState()
@@ -309,6 +314,18 @@ fun ServicesScreen(vm: MainViewModel) {
 					contentPadding = PaddingValues(16.dp),
 					verticalArrangement = Arrangement.spacedBy(10.dp)
 				) {
+					val z = zapret
+					if (z != null && z.installed) {
+						item {
+							ZapretCard(
+								status = z,
+								onRestart = {
+									vm.serviceAction("zapret", "restart")
+									vm.refreshZapret()
+								}
+							)
+						}
+					}
 					item {
 						SectionTitle("Службы procd")
 					}
@@ -382,6 +399,26 @@ fun ServicesScreen(vm: MainViewModel) {
 			},
 			onDismiss = { toggle = null }
 		)
+	}
+}
+
+@Composable
+private fun ZapretCard(status: ZapretStatus, onRestart: () -> Unit) {
+	KokaCard {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			SectionTitle("Zapret", modifier = Modifier.weight(1f))
+			StatusPill(
+				online = status.running,
+				textOn = "работает",
+				textOff = "остановлен"
+			)
+		}
+		Spacer(Modifier.height(6.dp))
+		LabelValue("Версия", status.version ?: "—")
+		LabelValue("Стратегия", status.strategy ?: "—")
+		LabelValue("Пакеты", status.packageManager ?: "—")
+		Spacer(Modifier.height(6.dp))
+		TextButton(onClick = onRestart) { Text("Перезапустить Zapret") }
 	}
 }
 

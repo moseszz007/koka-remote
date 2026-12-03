@@ -17,8 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Logout
@@ -79,6 +81,8 @@ fun MainShell(
 	var showWeb by remember { mutableStateOf(false) }
 	var showSettings by remember { mutableStateOf(false) }
 	var showDiagnostics by remember { mutableStateOf(false) }
+	var showDhcp by remember { mutableStateOf(false) }
+	var showLogs by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -106,6 +110,16 @@ fun MainShell(
 
 	if (showDiagnostics) {
 		DiagnosticsScreen(vm = vm, profile = profile, onBack = { showDiagnostics = false })
+		return
+	}
+
+	if (showDhcp) {
+		DhcpScreen(vm = vm, onBack = { showDhcp = false })
+		return
+	}
+
+	if (showLogs) {
+		LogScreen(vm = vm, onBack = { showLogs = false })
 		return
 	}
 
@@ -219,6 +233,8 @@ fun MainShell(
 				else -> MoreScreen(
 					onWeb = { showWeb = true },
 					onDiagnostics = { showDiagnostics = true },
+					onDhcp = { showDhcp = true },
+					onLogs = { showLogs = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
 					onLogout = { vm.logout() }
@@ -272,6 +288,8 @@ private fun LoginDialog(onLogin: (String) -> Unit, onDismiss: () -> Unit) {
 private fun MoreScreen(
 	onWeb: () -> Unit,
 	onDiagnostics: () -> Unit,
+	onDhcp: () -> Unit,
+	onLogs: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
 	onLogout: () -> Unit
@@ -288,6 +306,8 @@ private fun MoreScreen(
 		SectionTitle("Ещё")
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
+		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)
+		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
 		MoreRow("Выйти из сессии", "Забыть cookie и session на этом устройстве", Icons.Outlined.Logout, onLogout)

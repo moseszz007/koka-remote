@@ -8,12 +8,15 @@ import io.github.moseszz007.kokaremote.KokaApp
 import io.github.moseszz007.kokaremote.monitor.MonitorService
 import io.github.moseszz007.kokaremote.data.Dashboard
 import io.github.moseszz007.kokaremote.data.ClientInfo
+import io.github.moseszz007.kokaremote.data.DhcpLease
 import io.github.moseszz007.kokaremote.data.IfaceInfo
+import io.github.moseszz007.kokaremote.data.LogEntry
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.SessionExpiredException
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.userMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +48,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val radios = MutableStateFlow<UiState<List<RadioInfo>>>(UiState.Idle)
 	val services = MutableStateFlow<UiState<List<ServiceInfo>>>(UiState.Idle)
 	val clients = MutableStateFlow<UiState<List<ClientInfo>>>(UiState.Idle)
+	val dhcp = MutableStateFlow<UiState<List<DhcpLease>>>(UiState.Idle)
+	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
+	val zapret = MutableStateFlow<ZapretStatus?>(null)
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
@@ -77,6 +83,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		radios.value = UiState.Idle
 		services.value = UiState.Idle
 		clients.value = UiState.Idle
+		dhcp.value = UiState.Idle
+		logs.value = UiState.Idle
+		zapret.value = null
 		refreshDashboard()
 	}
 
@@ -123,7 +132,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			interfaces.value = UiState.Idle
 			radios.value = UiState.Idle
 			services.value = UiState.Idle
-		clients.value = UiState.Idle
+			clients.value = UiState.Idle
+			dhcp.value = UiState.Idle
+			logs.value = UiState.Idle
+			zapret.value = null
 		}
 	}
 
@@ -150,7 +162,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			interfaces.value = UiState.Idle
 			radios.value = UiState.Idle
 			services.value = UiState.Idle
-		clients.value = UiState.Idle
+			clients.value = UiState.Idle
+			dhcp.value = UiState.Idle
+			logs.value = UiState.Idle
+			zapret.value = null
 		}
 	}
 
@@ -172,6 +187,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshClients() {
 		load(clients) { repo.clients(it) }
+	}
+
+	fun refreshDhcp() {
+		load(dhcp) { repo.dhcpLeases(it) }
+	}
+
+	fun refreshLogs(silent: Boolean = false) {
+		load(logs, silent) { repo.logs(it) }
+	}
+
+	fun refreshZapret() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapret.value = runCatching { repo.zapret(profile) }.getOrNull()
+		}
+	}
+
+	fun addDhcpReservation(mac: String, ip: String, name: String?) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			try {
+				repo.addDhcpReservation(profile, mac, ip, name)
+				messages.emit("Резерв $ip добавлен")
+				refreshDhcp()
+			} catch (e: Exception) {
+				handleError(e)
+			}
+		}
+	}
+
+	fun deleteDhcpReservation(section: String?, ip: String) {
+		val profile = activeProfile() ?: return
+		val target = section ?: return
+		viewModelScope.launch {
+			try {
+				repo.deleteDhcpReservation(profile, target)
+				messages.emit("Резерв $ip снят")
+				refreshDhcp()
+			} catch (e: Exception) {
+				handleError(e)
+			}
+		}
 	}
 
 	fun restartInterface(name: String) {

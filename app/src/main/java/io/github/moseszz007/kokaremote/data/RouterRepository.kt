@@ -219,6 +219,175 @@ class RouterRepository(
 	private fun ipKey(ip: String): Long =
 		ip.split('.').fold(0L) { acc, part -> (acc shl 8) + (part.toLongOrNull() ?: 0L) }
 
+	suspend fun dhcpLeases(profile: RouterProfile): List<DhcpLease> {
+		val c = client(profile)
+
+		val statics = runCatching { uciSectionMap(c, "dhcp") }.getOrDefault(emptyMap())
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "host") return@mapNotNull null
+				val mac = obj.stringOrArray("mac")?.uppercase() ?: return@mapNotNull null
+				val ip = obj.str("ip") ?: return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				val name = obj.str("name")
+				mac.lowercase() to DhcpLease(
+					mac = mac,
+					ip = ip,
+					hostname = name,
+					expires = null,
+					isStatic = true,
+					section = section,
+					reservationName = name
+				)
+			}
+			.toMap()
+
+		val active = runCatching {
+			c.ubus("luci-rpc", "getDHCPLeases").jsonObject["dhcp_leases"]?.jsonArray
+				?.mapNotNull { it as? JsonObject }
+				.orEmpty()
+		}.getOrNull()
+
+		val result = LinkedHashMap<String, DhcpLease>()
+
+		if (active != null) {
+			active.forEach { obj ->
+				val mac = obj.str("macaddr")?.uppercase() ?: return@forEach
+				val ip = obj.str("ipaddr") ?: return@forEach
+				val fixed = statics[mac.lowercase()]
+				result[mac.lowercase()] = DhcpLease(
+					mac = mac,
+					ip = ip,
+					hostname = obj.str("hostname") ?: fixed?.hostname,
+					expires = obj.long("expires"),
+					isStatic = fixed != null,
+					section = fixed?.section,
+					reservationName = fixed?.reservationName
+				)
+			}
+		} else {
+			// Резервный путь без luci-rpc: только активные аренды из /tmp.
+			clientsFrom(c).forEach { client ->
+				val fixed = statics[client.mac.lowercase()]
+				result[client.mac.lowercase()] = DhcpLease(
+					mac = client.mac.uppercase(),
+					ip = client.ip,
+					hostname = client.hostname,
+					expires = null,
+					isStatic = fixed != null,
+					section = fixed?.section,
+					reservationName = fixed?.reservationName
+				)
+			}
+		}
+
+		statics.forEach { (mac, lease) ->
+			result.putIfAbsent(mac, lease)
+		}
+
+		return result.values.sortedWith(
+			compareByDescending<DhcpLease> { it.isStatic }.thenBy { ipKey(it.ip) }
+		)
+	}
+
+	suspend fun addDhcpReservation(
+		profile: RouterProfile,
+		mac: String,
+		ip: String,
+		name: String?
+	) {
+		val c = client(profile)
+		val added = c.ubus("uci", "add", buildJsonObject {
+			put("config", "dhcp")
+			put("type", "host")
+		})
+		val section = runCatching { added.jsonObject.str("section") }.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для нового резерва")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "dhcp")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("mac", mac.uppercase())
+				put("ip", ip)
+				if (!name.isNullOrBlank()) put("name", name)
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "dhcp") })
+		reloadDhcp(c)
+	}
+
+	suspend fun deleteDhcpReservation(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "dhcp")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "dhcp") })
+		reloadDhcp(c)
+	}
+
+	suspend fun logs(profile: RouterProfile, lines: Int = 200): List<LogEntry> {
+		val root = client(profile).ubus("log", "read", buildJsonObject {
+			put("lines", lines)
+			put("stream", false)
+		}).jsonObject
+
+		return root["log"]?.jsonArray
+			?.mapNotNull { el ->
+				val obj = el as? JsonObject ?: return@mapNotNull null
+				val message = obj.str("msg") ?: return@mapNotNull null
+				LogEntry(
+					time = obj.long("time") ?: 0L,
+					priority = obj["priority"]?.jsonPrimitive?.intOrNull ?: 6,
+					message = message
+				)
+			}
+			.orEmpty()
+			.sortedByDescending { it.time }
+	}
+
+	suspend fun zapret(profile: RouterProfile): ZapretStatus? {
+		val root = runCatching {
+			client(profile).ubus("zapret-manager", "status").jsonObject
+		}.getOrNull() ?: return null
+
+		val installed = root.str("zapret") == "installed" || root.str("zapret2") == "installed"
+		if (!installed) return ZapretStatus(false, false, null, null, root.str("pkg"))
+
+		return ZapretStatus(
+			installed = true,
+			running = root.bool("zapret_running") == true || root.bool("zapret2_running") == true,
+			version = root.str("zapret_version") ?: root.str("zapret2_version"),
+			strategy = root.str("strategy")?.takeIf { it.isNotBlank() },
+			packageManager = root.str("pkg")
+		)
+	}
+
+	private suspend fun uciSectionMap(c: LuciClient, config: String): Map<String, JsonObject> {
+		val root = c.ubus("uci", "get", buildJsonObject { put("config", config) }).jsonObject
+		val values = (root["values"] as? JsonObject) ?: root
+		return values.entries.mapNotNull { (key, el) ->
+			(el as? JsonObject)?.let { key to it }
+		}.toMap()
+	}
+
+	private fun JsonObject.stringOrArray(key: String): String? =
+		when (val el = this[key]) {
+			is JsonArray -> el.firstOrNull()?.jsonPrimitive?.contentOrNull
+			null, is JsonNull -> null
+			else -> el.jsonPrimitive.contentOrNull
+		}
+
+	private suspend fun reloadDhcp(c: LuciClient) {
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "dnsmasq")
+				put("action", "restart")
+			})
+		}
+		runCatching { c.exec("/etc/init.d/dnsmasq", "restart") }
+	}
+
 	suspend fun interfaces(profile: RouterProfile): List<IfaceInfo> {
 		val c = client(profile)
 		val root = c.ubus("network.interface", "dump").jsonObject

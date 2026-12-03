@@ -107,6 +107,47 @@ data class ClientInfo(
 	val hostname: String?
 )
 
+data class DhcpLease(
+	val mac: String,
+	val ip: String,
+	val hostname: String?,
+	/** Остаток аренды в секундах; null для статического резерва без активной аренды. */
+	val expires: Long?,
+	val isStatic: Boolean,
+	/** UCI-секция резерва (для снятия). */
+	val section: String?,
+	val reservationName: String?
+)
+
+data class LogEntry(
+	val time: Long,
+	val priority: Int,
+	val message: String
+) {
+	/** Syslog severity: 0 emerg … 7 debug. logd отдаёт priority как 80 + severity. */
+	val severity: Int get() = if (priority >= 80) priority - 80 else priority
+
+	val severityLabel: String
+		get() = when (severity) {
+			0 -> "emerg"
+			1 -> "alert"
+			2 -> "crit"
+			3 -> "err"
+			4 -> "warning"
+			5 -> "notice"
+			6 -> "info"
+			else -> "debug"
+		}
+}
+
+data class ZapretStatus(
+	val installed: Boolean,
+	val running: Boolean,
+	val version: String?,
+	val strategy: String?,
+	val packageManager: String?
+)
+
 data class ExecResult(
 	val code: Int,
 	val stdout: String,
