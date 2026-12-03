@@ -441,8 +441,9 @@ class RouterRepository(
 		val data = client(profile).ubus("zapret-manager", "test_status").jsonObject
 		val available = data.entries
 			.filter { (key, value) ->
+				val flag = value.jsonPrimitive
 				key.startsWith("has_results_") &&
-					value.jsonPrimitive.booleanOrNull == true
+					(flag.booleanOrNull == true || flag.contentOrNull == "1")
 			}
 			.map { it.key.removePrefix("has_results_") }
 			.filter { it in ZAPRET_TEST_MODES }
