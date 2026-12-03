@@ -1163,6 +1163,47 @@ class RouterRepository(
 		})
 	}
 
+	suspend fun zapretSteer(profile: RouterProfile): ZapretSteerState? {
+		val data = runCatching {
+			client(profile).ubus("zapret-manager", "steer_status").jsonObject
+		}.getOrNull() ?: return null
+		val nopq = data["nopq"] as? JsonObject
+		return ZapretSteerState(
+			installed = data.bool("installed") == true,
+			running = data.bool("steer_running") == true || data.bool("running") == true,
+			stopped = data.bool("stopped") == true,
+			version = data.str("version")?.takeIf { it.isNotBlank() },
+			latest = data.str("latest")?.takeIf { it.isNotBlank() },
+			channels = data["channels"]?.jsonPrimitive?.intOrNull ?: 0,
+			warpOn = data.bool("warp_on") == true,
+			warpUp = data.bool("warp_up") == true,
+			warpMode = data.str("warp_mode"),
+			warpHost = data.str("warp_host")?.takeIf { it.isNotBlank() },
+			warpPort = data.str("warp_port")?.takeIf { it.isNotBlank() },
+			warpColo = data.str("warp_colo")?.takeIf { it.isNotBlank() },
+			warpActive = data.str("warp_active")?.takeIf { it.isNotBlank() },
+			exit = data.str("exit"),
+			dnsMode = data.str("dnsmode"),
+			realIp = data.str("realip"),
+			onFail = data.str("onfail"),
+			torrent = data.str("torrent"),
+			quic = data.str("quic"),
+			nopqMode = nopq?.str("mode")
+		)
+	}
+
+	suspend fun zapretSteerAction(
+		profile: RouterProfile,
+		action: String,
+		mode: String = ""
+	): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "steer_action", buildJsonObject {
+			put("action", action)
+			put("mode", mode)
+		})
+		return parseJobRef(result)
+	}
+
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
 		ZapretVersionState(
 			testedAt = data.str("ts"),

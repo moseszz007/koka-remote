@@ -72,6 +72,7 @@ fun ZapretScreen(
 	onOpenModules: () -> Unit,
 	onOpenMaintenance: () -> Unit,
 	onOpenMonitor: () -> Unit,
+	onOpenSteer: () -> Unit,
 	onBack: () -> Unit
 ) {
 	val status by vm.zapret.collectAsStateWithLifecycle()
@@ -221,6 +222,9 @@ fun ZapretScreen(
 							}
 							TextButton(onClick = onOpenMonitor, enabled = !locked) {
 								Text("Монитор")
+							}
+							TextButton(onClick = onOpenSteer, enabled = !locked) {
+								Text("Steer")
 							}
 						}
 					}

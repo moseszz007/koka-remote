@@ -28,6 +28,7 @@ import io.github.moseszz007.kokaremote.data.ZapretModule
 import io.github.moseszz007.kokaremote.data.ZAPRET_NFQWS_ID
 import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
+import io.github.moseszz007.kokaremote.data.ZapretSteerState
 import io.github.moseszz007.kokaremote.data.ZapretTelegramState
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
 import io.github.moseszz007.kokaremote.data.userMessage
@@ -87,6 +88,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretMaintenanceBusy = MutableStateFlow(false)
 	val zapretMonitor = MutableStateFlow<MonitorSnapshot?>(null)
 	val zapretMonitorBusy = MutableStateFlow(false)
+	val zapretSteer = MutableStateFlow<ZapretSteerState?>(null)
+	val zapretSteerBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -136,6 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
+		zapretSteer.value = null
 		refreshDashboard()
 	}
 
@@ -199,6 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
+		zapretSteer.value = null
 		}
 	}
 
@@ -242,6 +247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
+		zapretSteer.value = null
 		}
 	}
 
@@ -834,6 +840,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				messages.emit("Процесс $name завершён")
 			} catch (e: Exception) {
 				handleError(e)
+			}
+		}
+	}
+
+	fun refreshZapretSteer() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretSteer.value = runCatching { repo.zapretSteer(profile) }.getOrNull()
+		}
+	}
+
+	fun steerInstall() = steerAction("install", "", "Steer установлен")
+	fun steerStart() = steerAction("start", "", "Steer включён")
+	fun steerStop() = steerAction("stop", "", "Steer выключен")
+	fun steerRestart() = steerAction("apply", "", "Туннели и правила перезапущены")
+	fun steerRemove() = steerAction("remove", "", "Steer удалён")
+	fun steerWarpSetup() = steerAction("warp_setup", "", "WARP подключается…")
+	fun steerWarpRestart() = steerAction("warp_restart", "", "Туннель WARP перезапущен")
+	fun steerWarpEndpoint() = steerAction("warp_endpoint", "", "Подбираем точки входа WARP…")
+	fun steerWarpRecreate() = steerAction("warp_recreate", "", "Создаём новые ключи WARP…")
+	fun steerWarpAuto() = steerAction("warp_mode", "auto", "WARP переключён в автоматический режим")
+
+	fun setSteerOnFail(mode: String) =
+		steerAction("onfail", mode, if (mode == "drop") "Без туннеля сервисы остановятся" else "Без туннеля сервисы пойдут напрямую")
+
+	fun setSteerDnsMode(mode: String) =
+		steerAction("dnsmode", mode, if (mode == "tun") "DNS сервисов — через туннель" else "DNS сервисов — через роутер")
+
+	fun setSteerRealIp(enabled: Boolean) =
+		steerAction("realip", if (enabled) "on" else "off", if (enabled) "Точно по IP включено" else "Точно по IP выключено")
+
+	fun setSteerTorrent(mode: String) = steerAction("torrent", mode, "Торренты: $mode")
+	fun setSteerQuic(mode: String) = steerAction("quic", mode, "QUIC в туннелях: $mode")
+	fun setSteerNopq(mode: String) = steerAction("nopq", mode, "ClientHello: $mode")
+
+	private fun steerAction(action: String, mode: String, message: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretSteerBusy.value = true
+			try {
+				val ref = repo.zapretSteerAction(profile, action, mode)
+				repo.zapretWaitJob(profile, ref.job)
+				delay(1500)
+				zapretSteer.value = repo.zapretSteer(profile)
+				messages.emit(message)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretSteerBusy.value = false
 			}
 		}
 	}

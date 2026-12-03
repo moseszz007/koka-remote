@@ -381,6 +381,29 @@ data class MonitorSnapshot(
 	val processes: List<MonitorProcess>
 )
 
+data class ZapretSteerState(
+	val installed: Boolean,
+	val running: Boolean,
+	val stopped: Boolean,
+	val version: String?,
+	val latest: String?,
+	val channels: Int,
+	val warpOn: Boolean,
+	val warpUp: Boolean,
+	val warpMode: String?,
+	val warpHost: String?,
+	val warpPort: String?,
+	val warpColo: String?,
+	val warpActive: String?,
+	val exit: String?,
+	val dnsMode: String?,
+	val realIp: String?,
+	val onFail: String?,
+	val torrent: String?,
+	val quic: String?,
+	val nopqMode: String?
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(
