@@ -154,13 +154,14 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 					val selected = lists.firstOrNull { it.id == selectedId }
 					if (selectedId == ZAPRET_NFQWS_ID) {
+						val lineCount = text.lineSequence().count { it.isNotBlank() }
 						Text(
 							"NFQWS_OPT",
 							style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
 							color = MaterialTheme.colorScheme.onSurfaceVariant
 						)
 						Text(
-							"Текущая стратегия Zapret · строк: ${text.lineSequence().count { it.isNotBlank() }}",
+							"Текущая стратегия Zapret · строк: $lineCount",
 							style = MaterialTheme.typography.labelSmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant
 						)
