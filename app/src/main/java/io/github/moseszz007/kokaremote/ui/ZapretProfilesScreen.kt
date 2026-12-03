@@ -383,7 +383,7 @@ private fun GameCard(
 			}
 			KokaSwitch(
 				checked = game.xtreme,
-				onCheckedChange = if (busy) null else { onXtreme() }
+				onCheckedChange = if (busy) null else { _: Boolean -> onXtreme() }
 			)
 		}
 		game.fake?.let {
