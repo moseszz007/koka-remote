@@ -1,0 +1,10 @@
+{
+	"koka-remote-log": {
+		"description": "WRT Remote: read system log",
+		"read": {
+			"ubus": {
+				"log": [ "read" ]
+			}
+		}
+	}
+}
