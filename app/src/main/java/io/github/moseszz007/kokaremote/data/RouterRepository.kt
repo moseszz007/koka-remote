@@ -27,6 +27,16 @@ class RouterRepository(
 	private data class NetSample(val at: Long, val rx: Long, val tx: Long)
 	private val netSamples = mutableMapOf<String, NetSample>()
 
+	private data class MonitorSample(
+		val at: Long,
+		val cpuTotal: Long,
+		val cpuIdle: Long,
+		val procTicks: Map<Int, Long>,
+		val wanRx: Long,
+		val wanTx: Long
+	)
+	private val monitorSamples = mutableMapOf<String, MonitorSample>()
+
 	fun routers(): List<RouterProfile> = store.routers()
 
 	fun saveRouters(routers: List<RouterProfile>) = store.saveRouters(routers)
@@ -1024,6 +1034,135 @@ class RouterRepository(
 		client(profile).ubus("zapret-manager", "events_clear")
 	}
 
+	suspend fun zapretMonitor(profile: RouterProfile): MonitorSnapshot {
+		val c = client(profile)
+		val mon = c.ubus("zapret-manager", "monitor").jsonObject
+		val procRoot = c.ubus("zapret-manager", "monitor_procs").jsonObject
+
+		val cpu = mon["cpu"]?.jsonArray ?: JsonArray(emptyList())
+		val cpuTotal = cpu.sumOf { it.jsonPrimitive.longOrNull ?: 0L }
+		val cpuIdle = (cpu.getOrNull(3)?.jsonPrimitive?.longOrNull ?: 0L) +
+			(cpu.getOrNull(4)?.jsonPrimitive?.longOrNull ?: 0L)
+		val ncpu = mon["ncpu"]?.jsonPrimitive?.intOrNull ?: 1
+
+		val raw = procRoot["p"]?.jsonArray?.mapNotNull { el ->
+			val a = el as? JsonArray ?: return@mapNotNull null
+			val pid = a.getOrNull(0)?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+			RawProc(
+				pid = pid,
+				ppid = a.getOrNull(1)?.jsonPrimitive?.intOrNull ?: 0,
+				name = a.getOrNull(2)?.jsonPrimitive?.contentOrNull ?: "?",
+				state = a.getOrNull(3)?.jsonPrimitive?.contentOrNull ?: "",
+				ticks = a.getOrNull(4)?.jsonPrimitive?.longOrNull ?: 0L,
+				rssKb = a.getOrNull(5)?.jsonPrimitive?.longOrNull ?: 0L,
+				threads = a.getOrNull(6)?.jsonPrimitive?.intOrNull ?: 1,
+				user = a.getOrNull(7)?.jsonPrimitive?.contentOrNull ?: "",
+				command = a.getOrNull(8)?.jsonPrimitive?.contentOrNull ?: ""
+			)
+		}.orEmpty()
+
+		val net = mon["net"]?.jsonObject
+		val wan = net?.get("wan")?.jsonArray
+		val wanRx = wan?.getOrNull(0)?.jsonPrimitive?.longOrNull ?: 0L
+		val wanTx = wan?.getOrNull(1)?.jsonPrimitive?.longOrNull ?: 0L
+
+		val now = System.currentTimeMillis()
+		val previous = monitorSamples[profile.id]
+		var cpuPercent = 0
+		var wanRxSpeed = 0L
+		var wanTxSpeed = 0L
+		if (previous != null) {
+			val delta = cpuTotal - previous.cpuTotal
+			if (delta > 0) {
+				val idle = cpuIdle - previous.cpuIdle
+				cpuPercent = (((delta - idle) * 100.0) / delta).toInt().coerceIn(0, 100)
+			}
+			val seconds = (now - previous.at) / 1000.0
+			if (seconds > 0.5) {
+				wanRxSpeed = ((wanRx - previous.wanRx).coerceAtLeast(0) / seconds).toLong()
+				wanTxSpeed = ((wanTx - previous.wanTx).coerceAtLeast(0) / seconds).toLong()
+			}
+		}
+
+		val totalDelta = if (previous != null) cpuTotal - previous.cpuTotal else 0L
+		val processes = raw.map { p ->
+			val old = previous?.procTicks?.get(p.pid) ?: p.ticks
+			val ticks = (p.ticks - old).coerceAtLeast(0)
+			val percent = if (totalDelta > 0) {
+				((ticks.toDouble() * 100.0 * ncpu) / totalDelta).toInt().coerceIn(0, 100)
+			} else {
+				0
+			}
+			MonitorProcess(
+				pid = p.pid,
+				ppid = p.ppid,
+				name = p.name,
+				state = p.state,
+				cpuPercent = percent,
+				rssKb = p.rssKb,
+				threads = p.threads,
+				user = p.user,
+				command = p.command
+			)
+		}.sortedWith(
+			compareByDescending<MonitorProcess> { it.cpuPercent }.thenByDescending { it.rssKb }
+		).take(60)
+
+		monitorSamples[profile.id] = MonitorSample(
+			at = now,
+			cpuTotal = cpuTotal,
+			cpuIdle = cpuIdle,
+			procTicks = raw.associate { it.pid to it.ticks },
+			wanRx = wanRx,
+			wanTx = wanTx
+		)
+
+		val mem = mon["mem"]?.jsonObject
+		val conn = mon["conn"]?.jsonArray
+		val flash = mon["flash"]?.jsonArray
+		val tmp = mon["tmp"]?.jsonArray
+
+		return MonitorSnapshot(
+			uptime = mon["t"]?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0L,
+			load = mon["load"]?.jsonArray
+				?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+				.orEmpty(),
+			tasks = mon["tasks"]?.jsonPrimitive?.intOrNull ?: raw.size,
+			cpuPercent = cpuPercent,
+			memTotalKb = mem?.long("total") ?: 0L,
+			memAvailableKb = mem?.long("avail") ?: mem?.long("free") ?: 0L,
+			temps = mon["temps"]?.jsonArray?.mapNotNull { el ->
+				val o = el as? JsonObject ?: return@mapNotNull null
+				(o.str("label") ?: o.str("id") ?: "temp") to
+					(o["c"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+			}.orEmpty(),
+			frequencyMhz = mon["freq"]?.jsonPrimitive?.intOrNull,
+			leases = mon["leases"]?.jsonPrimitive?.intOrNull,
+			connectionsUsed = conn?.getOrNull(0)?.jsonPrimitive?.intOrNull,
+			connectionsMax = conn?.getOrNull(1)?.jsonPrimitive?.intOrNull,
+			flashTotal = flash?.getOrNull(0)?.jsonPrimitive?.longOrNull,
+			flashUsed = flash?.getOrNull(1)?.jsonPrimitive?.longOrNull,
+			tmpTotal = tmp?.getOrNull(0)?.jsonPrimitive?.longOrNull,
+			tmpUsed = tmp?.getOrNull(1)?.jsonPrimitive?.longOrNull,
+			wanRxSpeed = wanRxSpeed,
+			wanTxSpeed = wanTxSpeed,
+			model = mon.str("model"),
+			soc = mon.str("soc"),
+			cpuModel = mon.str("cpu_model"),
+			kernel = mon.str("kernel"),
+			openWrt = mon.str("openwrt"),
+			cores = ncpu,
+			processes = processes
+		)
+	}
+
+	suspend fun killZapretProcess(profile: RouterProfile, pid: Int) {
+		client(profile).ubus("zapret-manager", "monitor_action", buildJsonObject {
+			put("action", "kill")
+			put("mode", pid.toString())
+		})
+	}
+
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
 		ZapretVersionState(
 			testedAt = data.str("ts"),
@@ -1421,6 +1560,18 @@ class RouterRepository(
 		val disabled: Boolean
 	)
 }
+
+private data class RawProc(
+	val pid: Int,
+	val ppid: Int,
+	val name: String,
+	val state: String,
+	val ticks: Long,
+	val rssKb: Long,
+	val threads: Int,
+	val user: String,
+	val command: String
+)
 
 private val INIT_COMMAND_RE = Regex("""^/etc/init\.d/([\w.-]+)\s+(start|stop|restart|reload)$""")
 

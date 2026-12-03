@@ -11,6 +11,7 @@ import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.DhcpLease
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.LogEntry
+import io.github.moseszz007.kokaremote.data.MonitorSnapshot
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
@@ -84,6 +85,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretModulesBusy = MutableStateFlow(false)
 	val zapretMaintenance = MutableStateFlow<ZapretMaintenanceState?>(null)
 	val zapretMaintenanceBusy = MutableStateFlow(false)
+	val zapretMonitor = MutableStateFlow<MonitorSnapshot?>(null)
+	val zapretMonitorBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -132,6 +135,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTelegram.value = null
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
+		zapretMonitor.value = null
 		refreshDashboard()
 	}
 
@@ -194,6 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTelegram.value = null
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
+		zapretMonitor.value = null
 		}
 	}
 
@@ -236,6 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTelegram.value = null
 		zapretModules.value = UiState.Idle
 		zapretMaintenance.value = null
+		zapretMonitor.value = null
 		}
 	}
 
@@ -800,6 +806,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				zapretMaintenanceBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapretMonitor() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			if (zapretMonitor.value == null) zapretMonitorBusy.value = true
+			try {
+				zapretMonitor.value = repo.zapretMonitor(profile)
+			} catch (e: Exception) {
+				if (zapretMonitor.value == null) messages.emit(e.userMessage())
+			} finally {
+				zapretMonitorBusy.value = false
+			}
+		}
+	}
+
+	fun killZapretProcess(pid: Int, name: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			try {
+				repo.killZapretProcess(profile, pid)
+				delay(600)
+				zapretMonitor.value = repo.zapretMonitor(profile)
+				messages.emit("Процесс $name завершён")
+			} catch (e: Exception) {
+				handleError(e)
 			}
 		}
 	}

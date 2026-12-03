@@ -342,6 +342,45 @@ data class ZapretMaintenanceState(
 	val cleanup: ZapretCleanupState?
 )
 
+data class MonitorProcess(
+	val pid: Int,
+	val ppid: Int,
+	val name: String,
+	val state: String,
+	val cpuPercent: Int,
+	val rssKb: Long,
+	val threads: Int,
+	val user: String,
+	val command: String
+)
+
+data class MonitorSnapshot(
+	val uptime: Long,
+	val load: List<Double>,
+	val tasks: Int,
+	val cpuPercent: Int,
+	val memTotalKb: Long,
+	val memAvailableKb: Long,
+	val temps: List<Pair<String, Double>>,
+	val frequencyMhz: Int?,
+	val leases: Int?,
+	val connectionsUsed: Int?,
+	val connectionsMax: Int?,
+	val flashTotal: Long?,
+	val flashUsed: Long?,
+	val tmpTotal: Long?,
+	val tmpUsed: Long?,
+	val wanRxSpeed: Long,
+	val wanTxSpeed: Long,
+	val model: String?,
+	val soc: String?,
+	val cpuModel: String?,
+	val kernel: String?,
+	val openWrt: String?,
+	val cores: Int,
+	val processes: List<MonitorProcess>
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

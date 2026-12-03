@@ -90,6 +90,7 @@ fun MainShell(
 	var showZapretServices by remember { mutableStateOf(false) }
 	var showZapretModules by remember { mutableStateOf(false) }
 	var showZapretMaintenance by remember { mutableStateOf(false) }
+	var showZapretMonitor by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -155,6 +156,11 @@ fun MainShell(
 		return
 	}
 
+	if (showZapretMonitor) {
+		ZapretMonitorScreen(vm = vm, onBack = { showZapretMonitor = false })
+		return
+	}
+
 	if (showZapret) {
 		ZapretScreen(
 			vm = vm,
@@ -163,6 +169,7 @@ fun MainShell(
 			onOpenServices = { showZapretServices = true },
 			onOpenModules = { showZapretModules = true },
 			onOpenMaintenance = { showZapretMaintenance = true },
+			onOpenMonitor = { showZapretMonitor = true },
 			onBack = { showZapret = false }
 		)
 		return
