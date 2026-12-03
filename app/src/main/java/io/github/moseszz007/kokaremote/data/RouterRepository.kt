@@ -386,6 +386,7 @@ class RouterRepository(
 			packageManager = root.str("pkg"),
 			boot = root.bool("zapret_boot") == true || root.bool("zapret2_boot") == true,
 			flowseal = root.str("flowseal")?.takeIf { it.isNotBlank() },
+			youtubeQuic = root.bool("quic_yt") == true,
 			strategies = strategies,
 			system = ZapretSystem(
 				quicBlocked = sys?.bool("quic_blocked") == true,
@@ -490,6 +491,150 @@ class RouterRepository(
 		}).jsonObject
 		return parseStrategyTest(mode, data.str("detail"), data.str("lines"))
 	}
+
+	suspend fun zapretProfiles(profile: RouterProfile): ZapretProfilesState {
+		val c = client(profile)
+		val flowseal = runCatching { loadFlowseal(c) }.getOrDefault(emptyList())
+		val youtube = runCatching {
+			parseStrategyItems(
+				c.ubus("zapret-manager", "strategy_list_youtube", buildJsonObject {
+					put("action", "list")
+				}).jsonObject
+			)
+		}.getOrDefault(emptyList())
+		val discord = runCatching {
+			parseDiscord(c.ubus("zapret-manager", "discord_status").jsonObject)
+		}.getOrDefault(ZapretDiscord())
+		val game = runCatching {
+			parseGame(c.ubus("zapret-manager", "game_status").jsonObject)
+		}.getOrDefault(ZapretGame())
+		val exclusions = runCatching {
+			parseExclusions(c.ubus("zapret-manager", "exclusions_status").jsonObject)
+		}.getOrDefault(emptyList())
+
+		return ZapretProfilesState(
+			flowseal = flowseal,
+			youtube = youtube,
+			discord = discord,
+			game = game,
+			exclusions = exclusions
+		)
+	}
+
+	suspend fun zapretSetFlowseal(profile: RouterProfile, name: String) {
+		val c = client(profile)
+		val result = c.ubus("zapret-manager", "strategy_set_flowseal", buildJsonObject {
+			put("name", name)
+		})
+		applyPending(c, result)
+	}
+
+	suspend fun zapretSetYoutube(profile: RouterProfile, name: String) {
+		val c = client(profile)
+		val result = c.ubus("zapret-manager", "strategy_set_youtube", buildJsonObject {
+			put("name", name)
+		})
+		applyPending(c, result)
+	}
+
+	suspend fun zapretSetYoutubeQuic(profile: RouterProfile, enabled: Boolean) {
+		client(profile).ubus("zapret-manager", "youtube_quic_set", buildJsonObject {
+			put("mode", if (enabled) "on" else "off")
+		})
+	}
+
+	suspend fun zapretSetDiscord(profile: RouterProfile, num: String) {
+		client(profile).ubus("zapret-manager", "discord_set_dv", buildJsonObject {
+			put("num", num)
+		})
+	}
+
+	suspend fun zapretSetGame(profile: RouterProfile, choice: String) {
+		client(profile).ubus("zapret-manager", "game_set", buildJsonObject {
+			put("choice", choice)
+		})
+	}
+
+	suspend fun zapretToggleGameXtreme(profile: RouterProfile) {
+		client(profile).ubus("zapret-manager", "game_toggle_xtreme")
+	}
+
+	suspend fun zapretSetExclusions(profile: RouterProfile, ips: List<String>) {
+		client(profile).ubus("zapret-manager", "exclusions_set", buildJsonObject {
+			put("ips", ips.joinToString(" "))
+		})
+	}
+
+	private suspend fun loadFlowseal(c: LuciClient): List<ZapretStrategy> {
+		var data = c.ubus("zapret-manager", "strategy_list_flowseal", buildJsonObject {
+			put("action", "list")
+		}).jsonObject
+		if (data.bool("started") == true) {
+			waitZapretJob(c, data.str("job") ?: "flowseal_download")
+			data = c.ubus("zapret-manager", "strategy_list_flowseal", buildJsonObject {
+				put("action", "list")
+			}).jsonObject
+		}
+		return parseStrategyItems(data)
+	}
+
+	private suspend fun waitZapretJob(c: LuciClient, job: String, timeoutMs: Long = 90_000) {
+		val deadline = System.currentTimeMillis() + timeoutMs
+		while (System.currentTimeMillis() < deadline) {
+			val done = runCatching {
+				c.ubus("zapret-manager", "job_status", buildJsonObject { put("job", job) })
+					.jsonObject
+					.bool("done") == true
+			}.getOrDefault(false)
+			if (done) return
+			delay(1000)
+		}
+	}
+
+	private suspend fun applyPending(c: LuciClient, result: JsonElement) {
+		if ((result as? JsonObject)?.bool("pending") == true) {
+			c.ubus("zapret-manager", "zapret_pending", buildJsonObject {
+				put("action", "apply")
+			})
+		}
+	}
+
+	private fun parseStrategyItems(data: JsonObject): List<ZapretStrategy> =
+		data["items"]?.jsonArray?.mapNotNull { el ->
+			val obj = el as? JsonObject ?: return@mapNotNull null
+			val id = obj.str("id") ?: return@mapNotNull null
+			ZapretStrategy(id, obj.str("label") ?: id)
+		}.orEmpty()
+
+	private fun parseDiscord(data: JsonObject): ZapretDiscord =
+		ZapretDiscord(
+			current = data.str("current"),
+			available = data["available"]?.jsonArray
+				?.mapNotNull { it.jsonPrimitive.contentOrNull }
+				.orEmpty(),
+			fake = data.str("current_fake"),
+			active = data.bool("active") == true
+		)
+
+	private fun parseGame(data: JsonObject): ZapretGame =
+		ZapretGame(
+			current = data.str("current"),
+			fake = data.str("fake"),
+			active = data.bool("active") == true,
+			xtreme = data.bool("xtreme") == true
+		)
+
+	private fun parseExclusions(data: JsonObject): List<ZapretExclusion> =
+		data["devices"]?.jsonArray?.mapNotNull { el ->
+			val obj = el as? JsonObject ?: return@mapNotNull null
+			val ip = obj.str("ip") ?: return@mapNotNull null
+			ZapretExclusion(
+				ip = ip,
+				name = obj.str("name") ?: ip,
+				excluded = obj.bool("excluded") == true
+			)
+		}.orEmpty()
+
 
 	private suspend fun uciSectionMap(c: LuciClient, config: String): Map<String, JsonObject> {
 		val root = c.ubus("uci", "get", buildJsonObject { put("config", config) }).jsonObject

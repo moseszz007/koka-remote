@@ -85,6 +85,7 @@ fun MainShell(
 	var showDhcp by remember { mutableStateOf(false) }
 	var showLogs by remember { mutableStateOf(false) }
 	var showZapret by remember { mutableStateOf(false) }
+	var showZapretProfiles by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -125,8 +126,17 @@ fun MainShell(
 		return
 	}
 
+	if (showZapretProfiles) {
+		ZapretProfilesScreen(vm = vm, onBack = { showZapretProfiles = false })
+		return
+	}
+
 	if (showZapret) {
-		ZapretScreen(vm = vm, onBack = { showZapret = false })
+		ZapretScreen(
+			vm = vm,
+			onOpenProfiles = { showZapretProfiles = true },
+			onBack = { showZapret = false }
+		)
 		return
 	}
 

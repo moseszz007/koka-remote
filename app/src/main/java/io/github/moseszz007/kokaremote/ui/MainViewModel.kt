@@ -18,6 +18,7 @@ import io.github.moseszz007.kokaremote.data.SessionExpiredException
 import io.github.moseszz007.kokaremote.data.StrategyTestResult
 import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.data.ZapretCheck
+import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
 import io.github.moseszz007.kokaremote.data.userMessage
@@ -63,6 +64,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretTestResult = MutableStateFlow<StrategyTestResult?>(null)
 	val zapretTestProgress = MutableStateFlow<String?>(null)
 	val zapretTestBusy = MutableStateFlow(false)
+	val zapretProfiles = MutableStateFlow<ZapretProfilesState?>(null)
+	val zapretProfilesBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -104,6 +107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestResult.value = null
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
+		zapretProfiles.value = null
 		refreshDashboard()
 	}
 
@@ -159,6 +163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestResult.value = null
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
+		zapretProfiles.value = null
 		}
 	}
 
@@ -194,6 +199,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestResult.value = null
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
+		zapretProfiles.value = null
 		}
 	}
 
@@ -411,6 +417,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		val shown = zapretTestResult.value?.mode
 		if (shown != null && shown in status.availableModes) return shown
 		return preferred.firstOrNull { it in status.availableModes }
+	}
+
+	fun refreshZapretProfiles() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			val data = runCatching { repo.zapretProfiles(profile) }.getOrNull()
+			if (data != null) zapretProfiles.value = data
+		}
+	}
+
+	fun setFlowsealStrategy(name: String) {
+		zapretProfileAction("Flowseal: $name применена") { profile ->
+			repo.zapretSetFlowseal(profile, name)
+		}
+	}
+
+	fun setYoutubeStrategy(name: String) {
+		zapretProfileAction("YouTube: $name применена") { profile ->
+			repo.zapretSetYoutube(profile, name)
+		}
+	}
+
+	fun setYoutubeQuic(enabled: Boolean) {
+		zapretProfileAction(if (enabled) "QUIC для YouTube включён" else "QUIC для YouTube выключен") { profile ->
+			repo.zapretSetYoutubeQuic(profile, enabled)
+		}
+	}
+
+	fun setDiscordProfile(num: String) {
+		zapretProfileAction("Discord: Dv$num применена") { profile ->
+			repo.zapretSetDiscord(profile, num)
+		}
+	}
+
+	fun setGameProfile(choice: String) {
+		val label = if (choice == "off") "Игровая стратегия выключена" else "Игры: Gv$choice применена"
+		zapretProfileAction(label) { profile ->
+			repo.zapretSetGame(profile, choice)
+		}
+	}
+
+	fun toggleGameXtreme() {
+		zapretProfileAction("Игровой режим Xtreme переключён") { profile ->
+			repo.zapretToggleGameXtreme(profile)
+		}
+	}
+
+	fun setExclusions(ips: List<String>) {
+		zapretProfileAction("Исключено устройств: ${ips.size}") { profile ->
+			repo.zapretSetExclusions(profile, ips)
+		}
+	}
+
+	private fun zapretProfileAction(message: String, block: suspend (RouterProfile) -> Unit) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretProfilesBusy.value = true
+			try {
+				block(profile)
+				delay(1500)
+				reloadZapret(profile)
+				zapretProfiles.value = runCatching { repo.zapretProfiles(profile) }.getOrNull()
+				messages.emit(message)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretProfilesBusy.value = false
+			}
+		}
 	}
 
 	fun addDhcpReservation(mac: String, ip: String, name: String?) {

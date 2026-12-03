@@ -148,6 +148,7 @@ data class ZapretStatus(
 	val packageManager: String?,
 	val boot: Boolean = false,
 	val flowseal: String? = null,
+	val youtubeQuic: Boolean = false,
 	val strategies: List<ZapretStrategy> = emptyList(),
 	val system: ZapretSystem = ZapretSystem()
 )
@@ -202,6 +203,34 @@ data class StrategyTestResult(
 	val domains: List<String>,
 	val rows: List<StrategyTestRow>,
 	val control: StrategyTestRow?
+)
+
+data class ZapretProfilesState(
+	val flowseal: List<ZapretStrategy> = emptyList(),
+	val youtube: List<ZapretStrategy> = emptyList(),
+	val discord: ZapretDiscord = ZapretDiscord(),
+	val game: ZapretGame = ZapretGame(),
+	val exclusions: List<ZapretExclusion> = emptyList()
+)
+
+data class ZapretDiscord(
+	val current: String? = null,
+	val available: List<String> = emptyList(),
+	val fake: String? = null,
+	val active: Boolean = false
+)
+
+data class ZapretGame(
+	val current: String? = null,
+	val fake: String? = null,
+	val active: Boolean = false,
+	val xtreme: Boolean = false
+)
+
+data class ZapretExclusion(
+	val ip: String,
+	val name: String,
+	val excluded: Boolean
 )
 
 data class ExecResult(

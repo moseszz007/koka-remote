@@ -64,7 +64,11 @@ import io.github.moseszz007.kokaremote.ui.components.StatusPill
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun ZapretScreen(
+	vm: MainViewModel,
+	onOpenProfiles: () -> Unit,
+	onBack: () -> Unit
+) {
 	val status by vm.zapret.collectAsStateWithLifecycle()
 	val busy by vm.zapretBusy.collectAsStateWithLifecycle()
 	val check by vm.zapretCheck.collectAsStateWithLifecycle()
@@ -148,7 +152,8 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 						status = s,
 						testResult = testResult,
 						busy = locked,
-						onPick = { confirmStrategy = it }
+						onPick = { confirmStrategy = it },
+						onOpenProfiles = onOpenProfiles
 					)
 				}
 
@@ -310,10 +315,14 @@ private fun ZapretStrategiesCard(
 	status: ZapretStatus,
 	testResult: StrategyTestResult?,
 	busy: Boolean,
-	onPick: (ZapretStrategy) -> Unit
+	onPick: (ZapretStrategy) -> Unit,
+	onOpenProfiles: () -> Unit
 ) {
 	KokaCard {
-		SectionTitle("Стратегии")
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			SectionTitle("Стратегии", modifier = Modifier.weight(1f))
+			TextButton(onClick = onOpenProfiles) { Text("Профили") }
+		}
 		Spacer(Modifier.size(6.dp))
 		if (status.strategies.isEmpty()) {
 			Text(

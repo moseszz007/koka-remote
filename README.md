@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.7.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.7.0/WRT-Remote-0.7.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.8.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.8.0/WRT-Remote-0.8.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -35,6 +35,8 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 - **Автоподбор стратегии Zapret**: тест v1–vN или текущей, оценка по доступности
   сайтов, сортировка, отметка «лучшая» и применение в один тап. Тест идёт 5–10 минут
   в фоне на роутере.
+- **Профили Zapret**: Flowseal, отдельные стратегии YouTube + QUIC, Discord Dv,
+  игровые Gv1–Gv4 и Xtreme, исключение устройств из Zapret.
 - Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение (нужен ACL).
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
 - Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск
