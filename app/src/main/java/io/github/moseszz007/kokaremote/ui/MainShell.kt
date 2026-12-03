@@ -346,6 +346,7 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val biometric by vm.biometricEnabled.collectAsStateWithLifecycle()
 	val theme by vm.themeMode.collectAsStateWithLifecycle()
 	val monitor by vm.monitorEnabled.collectAsStateWithLifecycle()
+	val refreshSeconds by vm.refreshSeconds.collectAsStateWithLifecycle()
 	val context = androidx.compose.ui.platform.LocalContext.current
 
 	LaunchedEffect(Unit) { vm.syncSettings() }
@@ -421,6 +422,33 @@ private fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 							if (enabled) enableMonitor() else vm.setMonitor(false)
 						}
 					)
+				}
+			}
+
+			KokaCard {
+				Text("Автообновление дашборда", style = MaterialTheme.typography.titleMedium)
+				Text(
+					"Как часто приложение опрашивает роутер на главном экране.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				Spacer(Modifier.height(6.dp))
+				listOf(
+					15 to "15 секунд",
+					30 to "30 секунд",
+					60 to "1 минута",
+					120 to "2 минуты"
+				).forEach { (value, label) ->
+					Row(
+						verticalAlignment = Alignment.CenterVertically,
+						modifier = Modifier.fillMaxWidth()
+					) {
+						RadioButton(
+							selected = refreshSeconds == value,
+							onClick = { vm.setRefreshSeconds(value) }
+						)
+						Text(label)
+					}
 				}
 			}
 

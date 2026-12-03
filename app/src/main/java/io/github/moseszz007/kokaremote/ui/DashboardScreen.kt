@@ -47,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,6 +103,7 @@ fun DashboardScreen(
 	val state by vm.dashboard.collectAsStateWithLifecycle()
 	val servicesState by vm.services.collectAsStateWithLifecycle()
 	val clientsState by vm.clients.collectAsStateWithLifecycle()
+	val refreshSeconds by vm.refreshSeconds.collectAsStateWithLifecycle()
 
 	var confirmReboot by remember { mutableStateOf(false) }
 	var confirmUpdate by remember { mutableStateOf(false) }
@@ -111,9 +113,9 @@ fun DashboardScreen(
 		if (vm.services.value is UiState.Idle) vm.refreshServices()
 	}
 
-	LaunchedEffect(Unit) {
+	LaunchedEffect(refreshSeconds) {
 		while (isActive) {
-			delay(30_000)
+			delay(refreshSeconds * 1000L)
 			if (vm.dashboard.value !is UiState.Loading) vm.refreshDashboard(silent = true)
 		}
 	}
@@ -148,6 +150,7 @@ fun DashboardScreen(
 		is UiState.Data -> DashboardContent(
 			data = s.value,
 			services = services,
+			refreshSeconds = refreshSeconds,
 			onReboot = { confirmReboot = true },
 			onBackup = { backupLauncher.launch("wrt-remote-backup.tar.gz") },
 			onUpdate = { confirmUpdate = true },
@@ -194,6 +197,7 @@ fun DashboardScreen(
 private fun DashboardContent(
 	data: Dashboard,
 	services: List<ServiceInfo>,
+	refreshSeconds: Int,
 	onReboot: () -> Unit,
 	onBackup: () -> Unit,
 	onUpdate: () -> Unit,
@@ -379,7 +383,7 @@ private fun DashboardContent(
 
 		Text(
 			"Обновлено " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.updatedAt)) +
-				" · автообновление 30 с",
+				" · автообновление $refreshSeconds с",
 			style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 			modifier = Modifier.fillMaxWidth(),
@@ -394,6 +398,8 @@ private fun ClientsDialog(
 	onRetry: () -> Unit,
 	onDismiss: () -> Unit
 ) {
+	var query by remember { mutableStateOf("") }
+
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Клиенты сети") },
@@ -419,15 +425,45 @@ private fun ClientsDialog(
 				}
 
 				is UiState.Data -> {
+					val filtered = state.value.filter { client ->
+						query.isBlank() ||
+							client.ip.contains(query, ignoreCase = true) ||
+							client.mac.contains(query, ignoreCase = true) ||
+							client.hostname?.contains(query, ignoreCase = true) == true
+					}
 					if (state.value.isEmpty()) {
 						Text("Активных клиентов не найдено", style = MaterialTheme.typography.bodyMedium)
 					} else {
-						LazyColumn(
-							modifier = Modifier.heightIn(max = 380.dp),
-							verticalArrangement = Arrangement.spacedBy(10.dp)
-						) {
-							items(state.value, key = { it.mac }) { client ->
-								ClientRow(client)
+						Column {
+							OutlinedTextField(
+								value = query,
+								onValueChange = { query = it },
+								label = { Text("Поиск по имени, IP или MAC") },
+								singleLine = true,
+								modifier = Modifier.fillMaxWidth()
+							)
+							Spacer(Modifier.height(6.dp))
+							Text(
+								"Найдено ${filtered.size} из ${state.value.size}",
+								style = MaterialTheme.typography.labelSmall,
+								color = MaterialTheme.colorScheme.onSurfaceVariant
+							)
+							Spacer(Modifier.height(8.dp))
+							if (filtered.isEmpty()) {
+								Text(
+									"Ничего не найдено",
+									style = MaterialTheme.typography.bodyMedium,
+									color = MaterialTheme.colorScheme.onSurfaceVariant
+								)
+							} else {
+								LazyColumn(
+									modifier = Modifier.heightIn(max = 340.dp),
+									verticalArrangement = Arrangement.spacedBy(10.dp)
+								) {
+									items(filtered, key = { it.mac }) { client ->
+										ClientRow(client)
+									}
+								}
 							}
 						}
 					}

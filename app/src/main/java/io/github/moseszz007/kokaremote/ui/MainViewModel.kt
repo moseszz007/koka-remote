@@ -49,6 +49,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
 	val monitorEnabled = MutableStateFlow(settings.monitorEnabled)
+	val refreshSeconds = MutableStateFlow(settings.refreshSeconds)
 
 	val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 	val sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -305,11 +306,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		if (enabled) MonitorService.start(ctx) else MonitorService.stop(ctx)
 	}
 
+	fun setRefreshSeconds(seconds: Int) {
+		settings.refreshSeconds = seconds
+		refreshSeconds.value = settings.refreshSeconds
+	}
+
 	/** Подтянуть настройки, изменённые вне UI (например, кнопкой «Остановить» в уведомлении). */
 	fun syncSettings() {
 		biometricEnabled.value = settings.biometricEnabled
 		themeMode.value = settings.themeMode
 		monitorEnabled.value = settings.monitorEnabled
+		refreshSeconds.value = settings.refreshSeconds
 	}
 
 	private fun <T> load(

@@ -89,4 +89,9 @@ class SettingsStore(context: Context) {
 	var monitorEnabled: Boolean
 		get() = prefs.getBoolean("monitor", false)
 		set(value) = prefs.edit().putBoolean("monitor", value).apply()
+
+	/** Интервал автообновления дашборда в секундах. */
+	var refreshSeconds: Int
+		get() = prefs.getInt("refresh_seconds", 30).coerceIn(10, 300)
+		set(value) = prefs.edit().putInt("refresh_seconds", value.coerceIn(10, 300)).apply()
 }
