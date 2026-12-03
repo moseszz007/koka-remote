@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.ZAPRET_NFQWS_ID
 import io.github.moseszz007.kokaremote.data.ZapretListInfo
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.ErrorState
@@ -63,7 +64,11 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 	LaunchedEffect(listsState) {
 		val data = (listsState as? UiState.Data)?.value ?: return@LaunchedEffect
 		if (data.isEmpty()) return@LaunchedEffect
-		if (selectedId == null || data.none { it.id == selectedId }) {
+		if (selectedId == null) {
+			val first = data.firstOrNull { it.used }?.id ?: data.first().id
+			selectedId = first
+			vm.selectZapretList(first)
+		} else if (selectedId != ZAPRET_NFQWS_ID && data.none { it.id == selectedId }) {
 			val first = data.firstOrNull { it.used }?.id ?: data.first().id
 			selectedId = first
 			vm.selectZapretList(first)
@@ -125,6 +130,16 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 						contentPadding = PaddingValues(vertical = 2.dp),
 						horizontalArrangement = Arrangement.spacedBy(8.dp)
 					) {
+						item {
+							FilterChip(
+								selected = selectedId == ZAPRET_NFQWS_ID,
+								onClick = {
+									selectedId = ZAPRET_NFQWS_ID
+									vm.loadZapretNfqws()
+								},
+								label = { Text("NFQWS_OPT") }
+							)
+						}
 						items(lists, key = { it.id }) { list ->
 							FilterChip(
 								selected = selectedId == list.id,
@@ -138,7 +153,18 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 					}
 
 					val selected = lists.firstOrNull { it.id == selectedId }
-					if (selected != null) {
+					if (selectedId == ZAPRET_NFQWS_ID) {
+						Text(
+							"NFQWS_OPT",
+							style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+						Text(
+							"Текущая стратегия Zapret · строк: ${text.lineSequence().count { it.isNotBlank() }}",
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					} else if (selected != null) {
 						Text(
 							selected.path,
 							style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -177,7 +203,7 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 						}
 						OutlinedButton(
 							onClick = { restoreConfirm = true },
-							enabled = !busy && selectedId != null
+							enabled = !busy && selectedId != null && selectedId != ZAPRET_NFQWS_ID
 						) {
 							Text("Восстановить")
 						}
@@ -196,10 +222,18 @@ fun ZapretListsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 	if (saveConfirm) {
 		ConfirmDialog(
-			title = "Сохранить список?",
-			text = "Файл будет записан и Zapret перезапустится. Соединения могут кратко прерваться.",
+			title = "Сохранить?",
+			text = if (selectedId == ZAPRET_NFQWS_ID) {
+				"Стратегия NFQWS_OPT будет записана и Zapret перезапустится."
+			} else {
+				"Файл будет записан и Zapret перезапустится. Соединения могут кратко прерваться."
+			},
 			confirmLabel = "Сохранить",
-			onConfirm = { selectedId?.let { vm.saveZapretList(it, text) } },
+			onConfirm = {
+				val id = selectedId
+				if (id == ZAPRET_NFQWS_ID) vm.saveZapretNfqws(text)
+				else id?.let { vm.saveZapretList(it, text) }
+			},
 			onDismiss = { saveConfirm = false }
 		)
 	}

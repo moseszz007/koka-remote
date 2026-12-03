@@ -69,6 +69,8 @@ fun ZapretScreen(
 	onOpenProfiles: () -> Unit,
 	onOpenLists: () -> Unit,
 	onOpenServices: () -> Unit,
+	onOpenModules: () -> Unit,
+	onOpenMaintenance: () -> Unit,
 	onBack: () -> Unit
 ) {
 	val status by vm.zapret.collectAsStateWithLifecycle()
@@ -207,6 +209,14 @@ fun ZapretScreen(
 							}
 							TextButton(onClick = onOpenServices, enabled = !locked) {
 								Text("DoH и Telegram")
+							}
+						}
+						Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+							TextButton(onClick = onOpenModules, enabled = !locked) {
+								Text("Модули Zapret")
+							}
+							TextButton(onClick = onOpenMaintenance, enabled = !locked) {
+								Text("Обслуживание")
 							}
 						}
 					}

@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.9.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.9.0/WRT-Remote-0.9.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.10.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.10.0/WRT-Remote-0.10.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -40,6 +40,10 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 - **Списки доменов**: редактор `zapret-hosts-user*`, сохранение, восстановление исходного списка.
 - **DoH и Telegram**: статус и управление DNS over HTTPS (если установлен),
   установка/обновление/перезапуск/удаление Telegram-прокси (MTProto, SOCKS5, Rust) и sTGWS.
+- **NFQWS_OPT**: ручной редактор текущей стратегии.
+- **Модули Zapret**: Adblock, Steer, AmneziaWG, Терминал, TSC, Forkozz, ByeTube,
+  Mixomo, Zram — статус и базовые действия.
+- **Обслуживание**: проверка версий и обновление, резервные копии, очистка, события.
 - Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение (нужен ACL).
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
 - Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск

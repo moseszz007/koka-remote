@@ -287,6 +287,63 @@ data class ZapretJobRef(
 	val job: String?
 )
 
+data class ZapretModule(
+	val id: String,
+	val title: String,
+	val installed: Boolean,
+	val running: Boolean,
+	val version: String?,
+	val latest: String?,
+	val fields: List<Pair<String, String>>,
+	val actions: List<String>
+)
+
+data class ZapretVersionItem(
+	val name: String,
+	val installed: String,
+	val latest: String
+)
+
+data class ZapretVersionState(
+	val testedAt: String?,
+	val items: List<ZapretVersionItem>,
+	val pending: Boolean,
+	val next: String?
+)
+
+data class ZapretBackupItem(
+	val id: String,
+	val at: Long,
+	val kind: String,
+	val name: String?,
+	val reason: String?,
+	val size: Long,
+	val panel: String?,
+	val host: String?
+)
+
+data class ZapretEvent(
+	val time: Long,
+	val level: String,
+	val message: String
+)
+
+data class ZapretCleanupState(
+	val hours: Int,
+	val last: Long,
+	val lastRemoved: Int,
+	val lastFreedKb: Long
+)
+
+data class ZapretMaintenanceState(
+	val versions: ZapretVersionState?,
+	val backups: List<ZapretBackupItem>,
+	val events: List<ZapretEvent>,
+	val cleanup: ZapretCleanupState?
+)
+
+const val ZAPRET_NFQWS_ID = "__nfqws"
+
 data class ExecResult(
 	val code: Int,
 	val stdout: String,

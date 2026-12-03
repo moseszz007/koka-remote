@@ -613,6 +613,18 @@ class RouterRepository(
 		)
 	}
 
+	suspend fun zapretNfqwsGet(profile: RouterProfile): String =
+		client(profile).ubus("zapret-manager", "nfqws_opt_get")
+			.jsonObject
+			.str("content")
+			.orEmpty()
+
+	suspend fun zapretNfqwsSet(profile: RouterProfile, content: String) {
+		client(profile).ubus("zapret-manager", "nfqws_opt_set", buildJsonObject {
+			put("content", content)
+		})
+	}
+
 	suspend fun zapretDoh(profile: RouterProfile): ZapretDohState? {
 		val data = runCatching {
 			client(profile).ubus("zapret-manager", "doh_status").jsonObject
@@ -702,6 +714,331 @@ class RouterRepository(
 		if (job.isNullOrBlank()) return
 		waitZapretJob(client(profile), job, 180_000)
 	}
+
+	suspend fun zapretModules(profile: RouterProfile): List<ZapretModule> {
+		val c = client(profile)
+		val result = mutableListOf<ZapretModule>()
+
+		runCatching { c.ubus("zapret-manager", "adblock_status").jsonObject }.getOrNull()?.let { o ->
+			val on = o.bool("on") == true
+			result.add(
+				ZapretModule(
+					id = "adblock",
+					title = "Adblock",
+					installed = true,
+					running = on,
+					version = null,
+					latest = null,
+					fields = listOf(
+						"Список" to (o.str("list") ?: "—"),
+						"Правил" to (o["count"]?.jsonPrimitive?.intOrNull?.toString() ?: "—"),
+						"Автообновление" to if (o.bool("auto") == true) "вкл" else "выкл"
+					),
+					actions = if (on) listOf("off", "update") else listOf("on", "apply")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "steer_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			val running = o.bool("steer_running") == true || o.bool("running") == true
+			result.add(
+				ZapretModule(
+					id = "steer",
+					title = "Steer",
+					installed = installed,
+					running = running,
+					version = o.str("version")?.takeIf { it.isNotBlank() },
+					latest = o.str("latest")?.takeIf { it.isNotBlank() },
+					fields = listOf("Каналов" to (o["channels"]?.jsonPrimitive?.intOrNull?.toString() ?: "—")),
+					actions = if (!installed) {
+						listOf("install")
+					} else {
+						buildList {
+							add(if (running) "stop" else "start")
+							add("update")
+							add("remove")
+						}
+					}
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "awg_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			val ifaces = o["ifaces"]?.jsonArray?.size ?: 0
+			result.add(
+				ZapretModule(
+					id = "awg",
+					title = "AmneziaWG",
+					installed = installed,
+					running = o.bool("running") == true,
+					version = o.str("tools") ?: o.str("kmod"),
+					latest = null,
+					fields = listOf("Интерфейсов" to ifaces.toString()),
+					actions = if (!installed) listOf("install") else listOf("restart", "update", "remove")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "term_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			result.add(
+				ZapretModule(
+					id = "term",
+					title = "Терминал",
+					installed = installed,
+					running = o.bool("running") == true,
+					version = o.str("version")?.takeIf { it.isNotBlank() },
+					latest = null,
+					fields = listOf("Порт" to (o["port"]?.jsonPrimitive?.intOrNull?.toString() ?: "—")),
+					actions = if (!installed) listOf("install") else listOf("restart", "remove")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "tsc_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			result.add(
+				ZapretModule(
+					id = "tsc",
+					title = "TSC",
+					installed = installed,
+					running = o.bool("running") == true,
+					version = o.str("version")?.takeIf { it.isNotBlank() },
+					latest = o.str("latest")?.takeIf { it.isNotBlank() },
+					fields = listOf("IP" to (o.str("ip") ?: "—")),
+					actions = if (!installed) listOf("install") else listOf("restart", "remove")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "forkop_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			val running = o.bool("running") == true
+			result.add(
+				ZapretModule(
+					id = "forkop",
+					title = "Forkozz",
+					installed = installed,
+					running = running,
+					version = o.str("version")?.takeIf { it.isNotBlank() },
+					latest = o.str("latest")?.takeIf { it.isNotBlank() },
+					fields = emptyList(),
+					actions = if (!installed) {
+						listOf("install")
+					} else {
+						buildList {
+							add(if (running) "stop" else "start")
+							add("restart")
+							add("update")
+							add("remove")
+						}
+					}
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "bytetube_installed").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			result.add(
+				ZapretModule(
+					id = "bytetube",
+					title = "ByeTube",
+					installed = installed,
+					running = installed,
+					version = null,
+					latest = null,
+					fields = emptyList(),
+					actions = if (installed) listOf("remove") else listOf("install")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "mixomo_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.str("mihomo") == "installed" || o.str("magitrickle") == "installed"
+			result.add(
+				ZapretModule(
+					id = "mixomo",
+					title = "Mixomo",
+					installed = installed,
+					running = o.bool("mihomo_running") == true || o.bool("magitrickle_running") == true,
+					version = o.str("mihomo_version")?.takeIf { it.isNotBlank() },
+					latest = o.str("mihomo_latest")?.takeIf { it.isNotBlank() },
+					fields = emptyList(),
+					actions = if (!installed) listOf("install") else listOf("restart", "update", "remove")
+				)
+			)
+		}
+
+		runCatching { c.ubus("zapret-manager", "zram_status").jsonObject }.getOrNull()?.let { o ->
+			val installed = o.bool("installed") == true
+			val on = o.bool("on") == true
+			result.add(
+				ZapretModule(
+					id = "zram",
+					title = "Zram",
+					installed = installed,
+					running = on,
+					version = null,
+					latest = null,
+					fields = listOf(
+						"RAM" to "${o["ram_mb"]?.jsonPrimitive?.intOrNull ?: 0} МБ",
+						"Сжато" to "${o["used_mb"]?.jsonPrimitive?.intOrNull ?: 0} МБ"
+					),
+					actions = if (on) listOf("off") else listOf("on")
+				)
+			)
+		}
+
+		return result
+	}
+
+	suspend fun zapretModuleAction(
+		profile: RouterProfile,
+		moduleId: String,
+		action: String
+	): ZapretJobRef {
+		val method = when (moduleId) {
+			"adblock" -> "adblock_action"
+			"steer" -> "steer_action"
+			"awg" -> "awg_action"
+			"term" -> "term_action"
+			"tsc" -> "tsc_action"
+			"forkop" -> "forkop_action"
+			"bytetube" -> "bytetube_action"
+			"mixomo" -> "mixomo_action"
+			"zram" -> "zram_action"
+			else -> throw IOException("Неизвестный модуль $moduleId")
+		}
+		val withMode = moduleId !in setOf("bytetube", "mixomo", "zram")
+		val result = client(profile).ubus("zapret-manager", method, buildJsonObject {
+			put("action", action)
+			if (withMode) put("mode", "")
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretMaintenance(profile: RouterProfile): ZapretMaintenanceState {
+		val c = client(profile)
+
+		val versions = runCatching {
+			parseVersions(
+				c.ubus("zapret-manager", "versions", buildJsonObject { put("action", "") }).jsonObject
+			)
+		}.getOrNull()
+
+		val backups = runCatching {
+			c.ubus("zapret-manager", "backup_list").jsonObject["items"]?.jsonArray
+				?.mapNotNull { el ->
+					val o = el as? JsonObject ?: return@mapNotNull null
+					val id = o.str("id") ?: return@mapNotNull null
+					ZapretBackupItem(
+						id = id,
+						at = o.long("at") ?: 0L,
+						kind = o.str("kind") ?: "",
+						name = o.str("name")?.takeIf { it.isNotBlank() },
+						reason = o.str("reason")?.takeIf { it.isNotBlank() },
+						size = o.long("size") ?: 0L,
+						panel = o.str("panel")?.takeIf { it.isNotBlank() },
+						host = o.str("host")?.takeIf { it.isNotBlank() }
+					)
+				}
+				.orEmpty()
+		}.getOrDefault(emptyList())
+
+		val events = runCatching {
+			c.ubus("zapret-manager", "events", buildJsonObject { put("limit", 30) })
+				.jsonObject["items"]?.jsonArray
+				?.mapNotNull { el ->
+					val o = el as? JsonObject ?: return@mapNotNull null
+					val message = o.str("m") ?: return@mapNotNull null
+					ZapretEvent(
+						time = o.long("t") ?: 0L,
+						level = o.str("l") ?: "info",
+						message = message
+					)
+				}
+				.orEmpty()
+		}.getOrDefault(emptyList())
+
+		val cleanup = runCatching {
+			val o = c.ubus("zapret-manager", "zm_autoclean", buildJsonObject {
+				put("mode", "get")
+			}).jsonObject
+			ZapretCleanupState(
+				hours = o["hours"]?.jsonPrimitive?.intOrNull ?: 0,
+				last = o.long("last") ?: 0L,
+				lastRemoved = o["last_removed"]?.jsonPrimitive?.intOrNull ?: 0,
+				lastFreedKb = o.long("last_freed_kb") ?: 0L
+			)
+		}.getOrNull()
+
+		return ZapretMaintenanceState(
+			versions = versions,
+			backups = backups,
+			events = events,
+			cleanup = cleanup
+		)
+	}
+
+	suspend fun zapretVersionsRefresh(profile: RouterProfile) {
+		client(profile).ubus("zapret-manager", "versions", buildJsonObject { put("action", "refresh") })
+	}
+
+	suspend fun zapretAutoUpdate(profile: RouterProfile): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "autoupd", buildJsonObject {
+			put("action", "run")
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretBackupCreate(profile: RouterProfile): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "backup_action", buildJsonObject {
+			put("action", "create")
+			put("value", "")
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretBackupRestore(profile: RouterProfile, id: String): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "backup_action", buildJsonObject {
+			put("action", "restore")
+			put("value", id)
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretBackupDelete(profile: RouterProfile, id: String) {
+		client(profile).ubus("zapret-manager", "backup_action", buildJsonObject {
+			put("action", "delete")
+			put("value", id)
+		})
+	}
+
+	suspend fun zapretCleanup(profile: RouterProfile) {
+		client(profile).ubus("zapret-manager", "zm_cleanup")
+	}
+
+	suspend fun zapretEventsClear(profile: RouterProfile) {
+		client(profile).ubus("zapret-manager", "events_clear")
+	}
+
+	private fun parseVersions(data: JsonObject): ZapretVersionState =
+		ZapretVersionState(
+			testedAt = data.str("ts"),
+			items = data["items"]?.jsonArray?.mapNotNull { el ->
+				val o = el as? JsonObject ?: return@mapNotNull null
+				val name = o.str("name") ?: return@mapNotNull null
+				ZapretVersionItem(
+					name = name,
+					installed = o.str("installed") ?: "",
+					latest = o.str("latest") ?: ""
+				)
+			}.orEmpty(),
+			pending = data.bool("pending") == true,
+			next = data.str("next")?.takeIf { it.isNotBlank() }
+		)
 
 	private fun parseTgVariant(id: String, title: String, data: JsonObject): ZapretTgVariant =
 		ZapretTgVariant(

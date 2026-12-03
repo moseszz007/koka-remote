@@ -21,6 +21,10 @@ import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretDohState
 import io.github.moseszz007.kokaremote.data.ZapretListContent
 import io.github.moseszz007.kokaremote.data.ZapretListInfo
+import io.github.moseszz007.kokaremote.data.ZapretJobRef
+import io.github.moseszz007.kokaremote.data.ZapretMaintenanceState
+import io.github.moseszz007.kokaremote.data.ZapretModule
+import io.github.moseszz007.kokaremote.data.ZAPRET_NFQWS_ID
 import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.ZapretTelegramState
@@ -76,6 +80,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretDoh = MutableStateFlow<ZapretDohState?>(null)
 	val zapretTelegram = MutableStateFlow<ZapretTelegramState?>(null)
 	val zapretServicesBusy = MutableStateFlow(false)
+	val zapretModules = MutableStateFlow<UiState<List<ZapretModule>>>(UiState.Idle)
+	val zapretModulesBusy = MutableStateFlow(false)
+	val zapretMaintenance = MutableStateFlow<ZapretMaintenanceState?>(null)
+	val zapretMaintenanceBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -122,6 +130,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretListContent.value = null
 		zapretDoh.value = null
 		zapretTelegram.value = null
+		zapretModules.value = UiState.Idle
+		zapretMaintenance.value = null
 		refreshDashboard()
 	}
 
@@ -182,6 +192,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretListContent.value = null
 		zapretDoh.value = null
 		zapretTelegram.value = null
+		zapretModules.value = UiState.Idle
+		zapretMaintenance.value = null
 		}
 	}
 
@@ -222,6 +234,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretListContent.value = null
 		zapretDoh.value = null
 		zapretTelegram.value = null
+		zapretModules.value = UiState.Idle
+		zapretMaintenance.value = null
 		}
 	}
 
@@ -561,6 +575,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		}
 	}
 
+	fun loadZapretNfqws() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretListBusy.value = true
+			try {
+				zapretListContent.value = ZapretListContent(
+					id = ZAPRET_NFQWS_ID,
+					content = repo.zapretNfqwsGet(profile),
+					big = false
+				)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretListBusy.value = false
+			}
+		}
+	}
+
+	fun saveZapretNfqws(content: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretListBusy.value = true
+			try {
+				repo.zapretNfqwsSet(profile, content)
+				zapretListContent.value = ZapretListContent(ZAPRET_NFQWS_ID, content, big = false)
+				messages.emit("Стратегия сохранена, Zapret перезапущен")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretListBusy.value = false
+			}
+		}
+	}
+
 	fun refreshZapretServices() {
 		val profile = activeProfile() ?: return
 		viewModelScope.launch { reloadZapretServices(profile) }
@@ -634,6 +682,124 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				zapretServicesBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapretModules() {
+		load(zapretModules) { repo.zapretModules(it) }
+	}
+
+	fun runZapretModuleAction(moduleId: String, title: String, action: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretModulesBusy.value = true
+			try {
+				val ref = repo.zapretModuleAction(profile, moduleId, action)
+				repo.zapretWaitJob(profile, ref.job)
+				delay(1200)
+				val updated = runCatching { repo.zapretModules(profile) }.getOrNull()
+				if (updated != null) zapretModules.value = UiState.Data(updated)
+				messages.emit("$title: ${moduleActionLabel(action)}")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretModulesBusy.value = false
+			}
+		}
+	}
+
+	private fun moduleActionLabel(action: String): String = when (action) {
+		"install" -> "установлен"
+		"remove" -> "удалён"
+		"restart" -> "перезапущен"
+		"update" -> "обновлён"
+		"start" -> "запущен"
+		"stop" -> "остановлен"
+		"on" -> "включён"
+		"off" -> "выключен"
+		"apply" -> "применён"
+		"reinstall" -> "переустановлен"
+		else -> action
+	}
+
+	fun refreshZapretMaintenance() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretMaintenanceBusy.value = true
+			try {
+				zapretMaintenance.value = repo.zapretMaintenance(profile)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretMaintenanceBusy.value = false
+			}
+		}
+	}
+
+	fun refreshVersions() {
+		zapretMaintenanceAction("Версии проверены") { profile ->
+			repo.zapretVersionsRefresh(profile)
+			null
+		}
+	}
+
+	fun runAutoUpdate() {
+		zapretMaintenanceAction("Обновление запущено") { profile ->
+			repo.zapretAutoUpdate(profile)
+		}
+	}
+
+	fun createBackup() {
+		zapretMaintenanceAction("Резервная копия создана") { profile ->
+			repo.zapretBackupCreate(profile)
+		}
+	}
+
+	fun restoreBackup(id: String) {
+		zapretMaintenanceAction("Резервная копия восстановлена") { profile ->
+			repo.zapretBackupRestore(profile, id)
+		}
+	}
+
+	fun deleteBackup(id: String) {
+		zapretMaintenanceAction("Резервная копия удалена") { profile ->
+			repo.zapretBackupDelete(profile, id)
+			null
+		}
+	}
+
+	fun runCleanup() {
+		zapretMaintenanceAction("Очистка выполнена") { profile ->
+			repo.zapretCleanup(profile)
+			null
+		}
+	}
+
+	fun clearEvents() {
+		zapretMaintenanceAction("Журнал событий очищен") { profile ->
+			repo.zapretEventsClear(profile)
+			null
+		}
+	}
+
+	private fun zapretMaintenanceAction(
+		message: String,
+		block: suspend (RouterProfile) -> ZapretJobRef?
+	) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretMaintenanceBusy.value = true
+			try {
+				val ref = block(profile)
+				if (ref?.job != null) repo.zapretWaitJob(profile, ref.job)
+				delay(1200)
+				zapretMaintenance.value = repo.zapretMaintenance(profile)
+				messages.emit(message)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretMaintenanceBusy.value = false
 			}
 		}
 	}
