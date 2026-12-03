@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.5.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.5.0/WRT-Remote-0.5.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.6.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.6.0/WRT-Remote-0.6.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -29,7 +29,9 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   закрепление IP за MAC, снятие резерва, ручное добавление.
 - **Журнал событий**: `log.read` с фильтром по уровню (ошибки/предупреждения/инфо),
   автообновление каждые 10 секунд.
-- **Zapret**: статус, версия, стратегия и перезапуск (если `zapret-manager` доступен).
+- **Zapret Manager (нативно)**: статус и версия, запуск/остановка/перезапуск,
+  автозапуск, выбор стратегии v1–vN, блокировка QUIC, IPv6, поправки Flow Offloading
+  и Steer, проверка IPv4/IPv6. Остальное (обновления, бэкапы, DoH, Telegram) — в LuCI.
 - Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение (нужен ACL).
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
 - Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск
@@ -109,6 +111,7 @@ Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 - Включение/выключение интерфейсов требует ACL на `network.interface`.
 - Резервы DHCP требуют ACL на `uci`, журнал — на объект `log`; при закрытом ACL экран покажет ошибку.
 - Для журнала установите ACL из `router/acl/koka-remote-log.json` (стандартный LuCI ACL не включает `log.read`).
+- Нативный Zapret Manager покрывает основные действия; обновления, бэкапы, DoH, Telegram и тонкие списки — в веб-интерфейсе LuCI.
 - Виджет обновляется раз в 15 минут (ограничение WorkManager).
 - Уведомления работают через foreground-мониторинг (проверка раз в 45 секунд):
   это постоянное уведомление и расход батареи. Настоящего push с роутера нет.

@@ -145,7 +145,34 @@ data class ZapretStatus(
 	val running: Boolean,
 	val version: String?,
 	val strategy: String?,
-	val packageManager: String?
+	val packageManager: String?,
+	val boot: Boolean = false,
+	val flowseal: String? = null,
+	val strategies: List<ZapretStrategy> = emptyList(),
+	val system: ZapretSystem = ZapretSystem()
+)
+
+data class ZapretStrategy(
+	val id: String,
+	val label: String
+)
+
+data class ZapretSystem(
+	val quicBlocked: Boolean = false,
+	val ipv6Enabled: Boolean = false,
+	val flowFix: Boolean = false,
+	val steerFix: Boolean = false,
+	val flowMode: String? = null,
+	val steerInstalled: Boolean = false,
+	val fw4: Boolean = false
+)
+
+data class ZapretCheck(
+	val ipv4Ok: Boolean?,
+	val ipv4Ms: Long?,
+	val ipv6Ok: Boolean?,
+	val ipv6Ms: Long?,
+	val ipv6Dns: Boolean?
 )
 
 data class ExecResult(

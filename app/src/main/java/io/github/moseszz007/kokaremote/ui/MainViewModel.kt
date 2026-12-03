@@ -16,6 +16,7 @@ import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.SessionExpiredException
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.userMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -51,6 +53,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val dhcp = MutableStateFlow<UiState<List<DhcpLease>>>(UiState.Idle)
 	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
 	val zapret = MutableStateFlow<ZapretStatus?>(null)
+	val zapretBusy = MutableStateFlow(false)
+	val zapretCheck = MutableStateFlow<ZapretCheck?>(null)
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
@@ -86,6 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		dhcp.value = UiState.Idle
 		logs.value = UiState.Idle
 		zapret.value = null
+		zapretCheck.value = null
 		refreshDashboard()
 	}
 
@@ -136,6 +141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			dhcp.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
+		zapretCheck.value = null
 		}
 	}
 
@@ -166,6 +172,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			dhcp.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
+		zapretCheck.value = null
 		}
 	}
 
@@ -199,8 +206,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshZapret() {
 		val profile = activeProfile() ?: return
+		viewModelScope.launch { reloadZapret(profile) }
+	}
+
+	private suspend fun reloadZapret(profile: RouterProfile) {
+		zapret.value = runCatching { repo.zapret(profile) }.getOrNull()
+	}
+
+	fun zapretAction(action: String) {
+		val profile = activeProfile() ?: return
 		viewModelScope.launch {
-			zapret.value = runCatching { repo.zapret(profile) }.getOrNull()
+			zapretBusy.value = true
+			try {
+				repo.zapretAction(profile, action)
+				delay(1800)
+				reloadZapret(profile)
+				messages.emit(
+					when (action) {
+						"start" -> "Zapret запущен"
+						"stop" -> "Zapret остановлен"
+						"restart" -> "Zapret перезапущен"
+						"boot_on" -> "Автозапуск Zapret включён"
+						"boot_off" -> "Автозапуск Zapret выключен"
+						else -> "Zapret: готово"
+					}
+				)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretBusy.value = false
+			}
+		}
+	}
+
+	fun setZapretStrategy(version: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretBusy.value = true
+			try {
+				repo.zapretSetStrategy(profile, version)
+				delay(1800)
+				reloadZapret(profile)
+				messages.emit("Стратегия $version применена")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretBusy.value = false
+			}
+		}
+	}
+
+	fun setZapretSystem(method: String, enabled: Boolean, label: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretBusy.value = true
+			try {
+				repo.zapretToggle(profile, method, enabled)
+				delay(1200)
+				reloadZapret(profile)
+				messages.emit("$label: ${if (enabled) "включено" else "выключено"}")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretBusy.value = false
+			}
+		}
+	}
+
+	fun checkZapretConnectivity() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretBusy.value = true
+			try {
+				zapretCheck.value = repo.zapretCheck(profile)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretBusy.value = false
+			}
 		}
 	}
 

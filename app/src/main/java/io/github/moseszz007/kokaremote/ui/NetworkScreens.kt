@@ -287,7 +287,7 @@ private fun WifiEditDialog(
 }
 
 @Composable
-fun ServicesScreen(vm: MainViewModel) {
+fun ServicesScreen(vm: MainViewModel, onOpenZapret: () -> Unit) {
 	val state by vm.services.collectAsStateWithLifecycle()
 	val zapret by vm.zapret.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<ServiceInfo?>(null) }
@@ -322,7 +322,8 @@ fun ServicesScreen(vm: MainViewModel) {
 								onRestart = {
 									vm.serviceAction("zapret", "restart")
 									vm.refreshZapret()
-								}
+								},
+								onOpen = onOpenZapret
 							)
 						}
 					}
@@ -403,7 +404,7 @@ fun ServicesScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun ZapretCard(status: ZapretStatus, onRestart: () -> Unit) {
+private fun ZapretCard(status: ZapretStatus, onRestart: () -> Unit, onOpen: () -> Unit) {
 	KokaCard {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			SectionTitle("Zapret", modifier = Modifier.weight(1f))
@@ -415,10 +416,13 @@ private fun ZapretCard(status: ZapretStatus, onRestart: () -> Unit) {
 		}
 		Spacer(Modifier.height(6.dp))
 		LabelValue("Версия", status.version ?: "—")
-		LabelValue("Стратегия", status.strategy ?: "—")
+		LabelValue("Стратегия", status.strategy ?: status.flowseal ?: "—")
 		LabelValue("Пакеты", status.packageManager ?: "—")
 		Spacer(Modifier.height(6.dp))
-		TextButton(onClick = onRestart) { Text("Перезапустить Zapret") }
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			TextButton(onClick = onOpen) { Text("Управление") }
+			TextButton(onClick = onRestart) { Text("Перезапустить") }
+		}
 	}
 }
 

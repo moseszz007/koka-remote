@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Devices
@@ -83,6 +84,7 @@ fun MainShell(
 	var showDiagnostics by remember { mutableStateOf(false) }
 	var showDhcp by remember { mutableStateOf(false) }
 	var showLogs by remember { mutableStateOf(false) }
+	var showZapret by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -120,6 +122,11 @@ fun MainShell(
 
 	if (showLogs) {
 		LogScreen(vm = vm, onBack = { showLogs = false })
+		return
+	}
+
+	if (showZapret) {
+		ZapretScreen(vm = vm, onBack = { showZapret = false })
 		return
 	}
 
@@ -230,12 +237,13 @@ fun MainShell(
 				)
 				1 -> InterfacesScreen(vm = vm)
 				2 -> WifiScreen(vm = vm)
-				3 -> ServicesScreen(vm = vm)
+				3 -> ServicesScreen(vm = vm, onOpenZapret = { showZapret = true })
 				else -> MoreScreen(
 					onWeb = { showWeb = true },
 					onDiagnostics = { showDiagnostics = true },
 					onDhcp = { showDhcp = true },
 					onLogs = { showLogs = true },
+					onZapret = { showZapret = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
 					onLogout = { vm.logout() }
@@ -291,6 +299,7 @@ private fun MoreScreen(
 	onDiagnostics: () -> Unit,
 	onDhcp: () -> Unit,
 	onLogs: () -> Unit,
+	onZapret: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
 	onLogout: () -> Unit
@@ -306,6 +315,7 @@ private fun MoreScreen(
 	) {
 		SectionTitle("Ещё")
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
+		MoreRow("Zapret Manager", "Запуск, стратегии и системные поправки", Icons.Outlined.Bolt, onZapret)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)
 		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)

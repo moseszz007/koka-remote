@@ -356,19 +356,84 @@ class RouterRepository(
 	}
 
 	suspend fun zapret(profile: RouterProfile): ZapretStatus? {
+		val c = client(profile)
 		val root = runCatching {
-			client(profile).ubus("zapret-manager", "status").jsonObject
+			c.ubus("zapret-manager", "status").jsonObject
 		}.getOrNull() ?: return null
 
 		val installed = root.str("zapret") == "installed" || root.str("zapret2") == "installed"
 		if (!installed) return ZapretStatus(false, false, null, null, root.str("pkg"))
+
+		val strategies = runCatching {
+			c.ubus("zapret-manager", "strategy_list_v").jsonObject["items"]?.jsonArray
+				?.mapNotNull { el ->
+					val obj = el as? JsonObject ?: return@mapNotNull null
+					val id = obj.str("id") ?: return@mapNotNull null
+					ZapretStrategy(id, obj.str("label") ?: id)
+				}
+				.orEmpty()
+		}.getOrDefault(emptyList())
+
+		val sys = runCatching {
+			c.ubus("zapret-manager", "system_status").jsonObject
+		}.getOrNull()
 
 		return ZapretStatus(
 			installed = true,
 			running = root.bool("zapret_running") == true || root.bool("zapret2_running") == true,
 			version = root.str("zapret_version") ?: root.str("zapret2_version"),
 			strategy = root.str("strategy")?.takeIf { it.isNotBlank() },
-			packageManager = root.str("pkg")
+			packageManager = root.str("pkg"),
+			boot = root.bool("zapret_boot") == true || root.bool("zapret2_boot") == true,
+			flowseal = root.str("flowseal")?.takeIf { it.isNotBlank() },
+			strategies = strategies,
+			system = ZapretSystem(
+				quicBlocked = sys?.bool("quic_blocked") == true,
+				ipv6Enabled = sys?.bool("ipv6_enabled") == true,
+				flowFix = sys?.bool("flow_offloading_fix") == true,
+				steerFix = sys?.bool("steer_offload_fix") == true,
+				flowMode = sys?.str("flow_mode"),
+				steerInstalled = sys?.bool("steer_installed") == true,
+				fw4 = sys?.bool("fw4_tpl") == true
+			)
+		)
+	}
+
+	suspend fun zapretAction(profile: RouterProfile, action: String) {
+		client(profile).ubus("zapret-manager", "zapret_action", buildJsonObject {
+			put("action", action)
+		})
+	}
+
+	suspend fun zapretSetStrategy(profile: RouterProfile, version: String) {
+		val c = client(profile)
+		val result = c.ubus("zapret-manager", "strategy_set_v", buildJsonObject {
+			put("version", version)
+		})
+		// v-стратегии сначала становятся pending, затем применяются отдельным вызовом.
+		if ((result as? JsonObject)?.bool("pending") == true) {
+			c.ubus("zapret-manager", "zapret_pending", buildJsonObject {
+				put("action", "apply")
+			})
+		}
+	}
+
+	suspend fun zapretToggle(profile: RouterProfile, method: String, enabled: Boolean) {
+		client(profile).ubus("zapret-manager", method, buildJsonObject {
+			put("mode", if (enabled) "on" else "off")
+		})
+	}
+
+	suspend fun zapretCheck(profile: RouterProfile): ZapretCheck {
+		val data = client(profile)
+			.ubus("zapret-manager", "system_check_connectivity")
+			.jsonObject
+		return ZapretCheck(
+			ipv4Ok = data.bool("ipv4_ok"),
+			ipv4Ms = data.long("ipv4_ms"),
+			ipv6Ok = data.bool("ipv6_ok"),
+			ipv6Ms = data.long("ipv6_ms"),
+			ipv6Dns = data.bool("ipv6_dns")
 		)
 	}
 
