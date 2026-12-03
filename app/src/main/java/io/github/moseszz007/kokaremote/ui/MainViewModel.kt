@@ -9,6 +9,8 @@ import io.github.moseszz007.kokaremote.monitor.MonitorService
 import io.github.moseszz007.kokaremote.data.Dashboard
 import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.DhcpLease
+import io.github.moseszz007.kokaremote.data.DnsProxyConfig
+import io.github.moseszz007.kokaremote.data.IfaceConfig
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.LogEntry
 import io.github.moseszz007.kokaremote.data.MonitorSnapshot
@@ -90,6 +92,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretMonitorBusy = MutableStateFlow(false)
 	val zapretSteer = MutableStateFlow<ZapretSteerState?>(null)
 	val zapretSteerBusy = MutableStateFlow(false)
+	val dnsProxy = MutableStateFlow<DnsProxyConfig?>(null)
+	val dnsProxyBusy = MutableStateFlow(false)
+	val interfaceConfig = MutableStateFlow<IfaceConfig?>(null)
+	val interfaceConfigBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -140,6 +146,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		dnsProxy.value = null
+		interfaceConfig.value = null
 		refreshDashboard()
 	}
 
@@ -204,6 +212,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		dnsProxy.value = null
+		interfaceConfig.value = null
 		}
 	}
 
@@ -248,6 +258,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		dnsProxy.value = null
+		interfaceConfig.value = null
 		}
 	}
 
@@ -889,6 +901,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				zapretSteerBusy.value = false
+			}
+		}
+	}
+
+	fun refreshDnsProxy() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			dnsProxy.value = runCatching { repo.dnsProxy(profile) }.getOrNull()
+		}
+	}
+
+	fun saveDnsProxy(config: DnsProxyConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			dnsProxyBusy.value = true
+			try {
+				repo.saveDnsProxy(profile, config)?.let { dnsProxy.value = it }
+				messages.emit("DNSProxy сохранён")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				dnsProxyBusy.value = false
+			}
+		}
+	}
+
+	fun applyDnsProxyProfile(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			dnsProxyBusy.value = true
+			try {
+				repo.applyDnsProxyProfile(profile, section)?.let { dnsProxy.value = it }
+				messages.emit("Профиль DNSProxy применён")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				dnsProxyBusy.value = false
+			}
+		}
+	}
+
+	fun loadInterfaceConfig(name: String) {
+		val profile = activeProfile() ?: return
+		interfaceConfig.value = null
+		viewModelScope.launch {
+			interfaceConfigBusy.value = true
+			try {
+				interfaceConfig.value = repo.interfaceConfig(profile, name)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				interfaceConfigBusy.value = false
+			}
+		}
+	}
+
+	fun saveInterfaceConfig(config: IfaceConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			interfaceConfigBusy.value = true
+			try {
+				repo.saveInterfaceConfig(profile, config)?.let { interfaceConfig.value = it }
+				refreshInterfaces()
+				messages.emit("Интерфейс ${config.name} сохранён")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				interfaceConfigBusy.value = false
 			}
 		}
 	}

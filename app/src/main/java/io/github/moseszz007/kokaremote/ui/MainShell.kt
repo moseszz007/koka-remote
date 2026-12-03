@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Logout
@@ -92,6 +93,7 @@ fun MainShell(
 	var showZapretMaintenance by remember { mutableStateOf(false) }
 	var showZapretMonitor by remember { mutableStateOf(false) }
 	var showZapretSteer by remember { mutableStateOf(false) }
+	var showDnsProxy by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -164,6 +166,11 @@ fun MainShell(
 
 	if (showZapretSteer) {
 		ZapretSteerScreen(vm = vm, onBack = { showZapretSteer = false })
+		return
+	}
+
+	if (showDnsProxy) {
+		DnsProxyScreen(vm = vm, onBack = { showDnsProxy = false })
 		return
 	}
 
@@ -296,6 +303,7 @@ fun MainShell(
 					onDhcp = { showDhcp = true },
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
+					onDnsProxy = { showDnsProxy = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
 					onLogout = { vm.logout() }
@@ -352,6 +360,7 @@ private fun MoreScreen(
 	onDhcp: () -> Unit,
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
+	onDnsProxy: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
 	onLogout: () -> Unit
@@ -368,6 +377,7 @@ private fun MoreScreen(
 		SectionTitle("Ещё")
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
 		MoreRow("Zapret Manager", "Запуск, стратегии и системные поправки", Icons.Outlined.Bolt, onZapret)
+		MoreRow("DNSProxy", "DNS over HTTPS, upstream и кэш", Icons.Outlined.Dns, onDnsProxy)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)
 		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)

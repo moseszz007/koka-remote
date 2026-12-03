@@ -404,6 +404,46 @@ data class ZapretSteerState(
 	val nopqMode: String?
 )
 
+data class DnsProxyProfile(
+	val section: String,
+	val label: String
+)
+
+data class DnsProxyConfig(
+	val enabled: Boolean,
+	val running: Boolean,
+	val ipv6Disabled: Boolean,
+	val refuseAny: Boolean,
+	val listenAddr: String,
+	val listenPort: Int,
+	val upstreamMode: String,
+	val cacheEnabled: Boolean,
+	val cacheSize: Long,
+	val minTtl: Int,
+	val maxTtl: Int,
+	val cacheOptimistic: Boolean,
+	val bootstrap: List<String>,
+	val fallback: List<String>,
+	val upstream: List<String>,
+	val profiles: List<DnsProxyProfile>
+)
+
+data class IfaceConfig(
+	val section: String,
+	val name: String,
+	val proto: String,
+	val device: String,
+	val ipaddr: String,
+	val netmask: String,
+	val gateway: String,
+	val dns: List<String>,
+	val mtu: String,
+	val metric: String,
+	val username: String,
+	val password: String,
+	val disabled: Boolean
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

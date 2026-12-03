@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.12.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.12.0/WRT-Remote-0.12.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.13.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.13.0/WRT-Remote-0.13.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -48,6 +48,9 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   с сортировкой по нагрузке и памяти и завершением процессов.
 - **Steer**: статус и запуск/остановка, WARP (подключение, перезапуск, точки входа,
   новые ключи), настройки onfail/DNS/realip/торренты/QUIC/ClientHello.
+- **DNSProxy**: включение, upstream/bootstrap/fallback, кэш и TTL, режим upstream, пресеты.
+- **Интерфейсы**: статус, RX/TX, перезапуск, вкл/выкл и редактор UCI (proto, device,
+  IP/маска/шлюз, DNS, MTU, метрика, PPPoE-логин/пароль, disabled).
 - Интерфейсы: статус, IP, RX/TX, перезапуск, включение/выключение (нужен ACL).
 - Wi-Fi: SSID, канал, сигнал, смена SSID/пароля, гостевая сеть (если настроена).
 - Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск

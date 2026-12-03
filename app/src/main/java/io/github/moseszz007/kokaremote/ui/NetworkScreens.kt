@@ -8,17 +8,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.data.IfaceConfig
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.ServiceInfo
@@ -58,6 +65,7 @@ fun InterfacesScreen(vm: MainViewModel) {
 	val state by vm.interfaces.collectAsStateWithLifecycle()
 	var restart by remember { mutableStateOf<IfaceInfo?>(null) }
 	var toggle by remember { mutableStateOf<IfaceInfo?>(null) }
+	var edit by remember { mutableStateOf<IfaceInfo?>(null) }
 
 	when (val s = state) {
 		UiState.Idle, UiState.Loading -> LoadingState()
@@ -75,7 +83,11 @@ fun InterfacesScreen(vm: MainViewModel) {
 						InterfaceCard(
 							iface = iface,
 							onRestart = { restart = iface },
-							onToggle = { toggle = iface }
+							onToggle = { toggle = iface },
+							onEdit = {
+								edit = iface
+								vm.loadInterfaceConfig(iface.name)
+							}
 						)
 					}
 				}
@@ -108,10 +120,23 @@ fun InterfacesScreen(vm: MainViewModel) {
 			onDismiss = { toggle = null }
 		)
 	}
+
+	edit?.let { iface ->
+		InterfaceEditDialog(
+			vm = vm,
+			iface = iface,
+			onDismiss = { edit = null }
+		)
+	}
 }
 
 @Composable
-private fun InterfaceCard(iface: IfaceInfo, onRestart: () -> Unit, onToggle: () -> Unit) {
+private fun InterfaceCard(
+	iface: IfaceInfo,
+	onRestart: () -> Unit,
+	onToggle: () -> Unit,
+	onEdit: () -> Unit
+) {
 	KokaCard {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Icon(
@@ -144,9 +169,192 @@ private fun InterfaceCard(iface: IfaceInfo, onRestart: () -> Unit, onToggle: () 
 			TextButton(onClick = onToggle) {
 				Text(if (iface.up) "Выключить" else "Включить")
 			}
+			TextButton(onClick = onEdit) { Text("Настроить") }
 		}
 	}
 }
+
+@Composable
+private fun InterfaceEditDialog(vm: MainViewModel, iface: IfaceInfo, onDismiss: () -> Unit) {
+	val config by vm.interfaceConfig.collectAsStateWithLifecycle()
+	val busy by vm.interfaceConfigBusy.collectAsStateWithLifecycle()
+	var saveConfirm by remember { mutableStateOf(false) }
+	val c = config
+
+	if (c == null) {
+		AlertDialog(
+			onDismissRequest = onDismiss,
+			title = { Text("Интерфейс ${iface.name}") },
+			text = {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+					Spacer(Modifier.width(10.dp))
+					Text("Читаю конфигурацию…")
+				}
+			},
+			confirmButton = {
+				TextButton(onClick = onDismiss) { Text("Закрыть") }
+			}
+		)
+		return
+	}
+
+	var proto by remember(c) { mutableStateOf(c.proto) }
+	var device by remember(c) { mutableStateOf(c.device) }
+	var ipaddr by remember(c) { mutableStateOf(c.ipaddr) }
+	var netmask by remember(c) { mutableStateOf(c.netmask) }
+	var gateway by remember(c) { mutableStateOf(c.gateway) }
+	var dnsText by remember(c) { mutableStateOf(c.dns.joinToString("\n")) }
+	var mtu by remember(c) { mutableStateOf(c.mtu) }
+	var metric by remember(c) { mutableStateOf(c.metric) }
+	var username by remember(c) { mutableStateOf(c.username) }
+	var password by remember(c) { mutableStateOf(c.password) }
+	var disabled by remember(c) { mutableStateOf(c.disabled) }
+
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Интерфейс ${c.name}") },
+		text = {
+			Column(
+				modifier = Modifier
+					.heightIn(max = 460.dp)
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				OutlinedTextField(
+					value = proto,
+					onValueChange = { proto = it },
+					label = { Text("Протокол") },
+					supportingText = { Text("static, dhcp, pppoe, none, amneziawg…") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = device,
+					onValueChange = { device = it },
+					label = { Text("Устройство") },
+					supportingText = { Text("eth0, br-lan, pppoe-wan…") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						value = ipaddr,
+						onValueChange = { ipaddr = it },
+						label = { Text("IP") },
+						singleLine = true,
+						modifier = Modifier.weight(1f)
+					)
+					OutlinedTextField(
+						value = netmask,
+						onValueChange = { netmask = it },
+						label = { Text("Маска") },
+						singleLine = true,
+						modifier = Modifier.weight(1f)
+					)
+				}
+				OutlinedTextField(
+					value = gateway,
+					onValueChange = { gateway = it },
+					label = { Text("Шлюз") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = dnsText,
+					onValueChange = { dnsText = it },
+					label = { Text("DNS") },
+					supportingText = { Text("По одному адресу в строке") },
+					minLines = 2,
+					maxLines = 4,
+					modifier = Modifier.fillMaxWidth()
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						value = mtu,
+						onValueChange = { mtu = it.filter(Char::isDigit) },
+						label = { Text("MTU") },
+						singleLine = true,
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+						modifier = Modifier.weight(1f)
+					)
+					OutlinedTextField(
+						value = metric,
+						onValueChange = { metric = it.filter(Char::isDigit) },
+						label = { Text("Метрика") },
+						singleLine = true,
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+						modifier = Modifier.weight(1f)
+					)
+				}
+				OutlinedTextField(
+					value = username,
+					onValueChange = { username = it },
+					label = { Text("Пользователь (PPPoE)") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = password,
+					onValueChange = { password = it },
+					label = { Text("Пароль (PPPoE)") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text("Отключён", style = MaterialTheme.typography.bodyMedium)
+						Text(
+							"Не поднимать интерфейс при загрузке",
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+					KokaSwitch(checked = disabled, onCheckedChange = { disabled = it })
+				}
+			}
+		},
+		confirmButton = {
+			Button(onClick = { saveConfirm = true }, enabled = !busy) {
+				Text("Сохранить")
+			}
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss) { Text("Отмена") }
+		}
+	)
+
+	if (saveConfirm) {
+		val updated = c.copy(
+			proto = proto.trim(),
+			device = device.trim(),
+			ipaddr = ipaddr.trim(),
+			netmask = netmask.trim(),
+			gateway = gateway.trim(),
+			dns = splitList(dnsText),
+			mtu = mtu.trim(),
+			metric = metric.trim(),
+			username = username.trim(),
+			password = password,
+			disabled = disabled
+		)
+		ConfirmDialog(
+			title = "Применить настройки ${c.name}?",
+			text = "Сеть будет перезагружена. Если вы меняете LAN или WAN, соединение с роутером " +
+				"может кратко прерваться.",
+			confirmLabel = "Применить",
+			danger = true,
+			onConfirm = {
+				vm.saveInterfaceConfig(updated)
+				onDismiss()
+			},
+			onDismiss = { saveConfirm = false }
+		)
+	}
+}
+
+private fun splitList(text: String): List<String> =
+	text.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
 
 @Composable
 fun WifiScreen(vm: MainViewModel) {

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.io.IOException
 
 class RouterRepository(
@@ -1204,6 +1206,168 @@ class RouterRepository(
 		return parseJobRef(result)
 	}
 
+	suspend fun dnsProxy(profile: RouterProfile): DnsProxyConfig? {
+		val c = client(profile)
+		val values = runCatching { uciSectionMap(c, "dnsproxy") }.getOrDefault(emptyMap())
+		val global = values["global"] ?: return null
+		val cache = values["cache"]
+		val servers = values["servers"]
+
+		val running = runCatching {
+			c.ubus("service", "list").jsonObject["dnsproxy"]?.jsonObject
+				?.get("instances")?.jsonObject
+				?.values
+				?.any { (it as? JsonObject)?.bool("running") == true } == true
+		}.getOrDefault(false)
+
+		return DnsProxyConfig(
+			enabled = global.str("enabled") == "1",
+			running = running,
+			ipv6Disabled = global.str("ipv6_disabled") == "1",
+			refuseAny = global.str("refuse_any") == "1",
+			listenAddr = global.str("listen_addr") ?: "127.0.0.1",
+			listenPort = global.str("listen_port")?.toIntOrNull() ?: 5353,
+			upstreamMode = global.str("upstream_mode") ?: "parallel",
+			cacheEnabled = cache?.str("enabled") == "1",
+			cacheSize = cache?.long("size") ?: 0L,
+			minTtl = cache?.str("min_ttl")?.toIntOrNull() ?: 0,
+			maxTtl = cache?.str("max_ttl")?.toIntOrNull() ?: 0,
+			cacheOptimistic = cache?.str("cache_optimistic") == "1",
+			bootstrap = servers?.stringList("bootstrap").orEmpty(),
+			fallback = servers?.stringList("fallback").orEmpty(),
+			upstream = servers?.stringList("upstream").orEmpty(),
+			profiles = values.filter { it.value.str(".type") == "profile" }
+				.map { (key, obj) ->
+					DnsProxyProfile(
+						section = obj.str(".name") ?: key,
+						label = obj.str("label") ?: key
+					)
+				}
+		)
+	}
+
+	suspend fun saveDnsProxy(profile: RouterProfile, config: DnsProxyConfig): DnsProxyConfig? {
+		val c = client(profile)
+		uciSet(c, "dnsproxy", "global", buildJsonObject {
+			put("enabled", if (config.enabled) "1" else "0")
+			put("ipv6_disabled", if (config.ipv6Disabled) "1" else "0")
+			put("refuse_any", if (config.refuseAny) "1" else "0")
+			put("listen_addr", config.listenAddr)
+			put("listen_port", config.listenPort.toString())
+			put("upstream_mode", config.upstreamMode)
+		})
+		uciSet(c, "dnsproxy", "cache", buildJsonObject {
+			put("enabled", if (config.cacheEnabled) "1" else "0")
+			put("size", config.cacheSize.toString())
+			put("min_ttl", config.minTtl.toString())
+			put("max_ttl", config.maxTtl.toString())
+			put("cache_optimistic", if (config.cacheOptimistic) "1" else "0")
+		})
+		uciSet(c, "dnsproxy", "servers", buildJsonObject {
+			putJsonArray("bootstrap") { config.bootstrap.forEach { add(JsonPrimitive(it)) } }
+			putJsonArray("fallback") { config.fallback.forEach { add(JsonPrimitive(it)) } }
+			putJsonArray("upstream") { config.upstream.forEach { add(JsonPrimitive(it)) } }
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "dnsproxy") })
+		reloadDnsProxy(c, if (config.enabled) "restart" else "stop")
+		return dnsProxy(profile)
+	}
+
+	suspend fun applyDnsProxyProfile(profile: RouterProfile, section: String): DnsProxyConfig? {
+		val c = client(profile)
+		val values = uciSectionMap(c, "dnsproxy")
+		val target = values.entries.firstOrNull { (key, obj) ->
+			(obj.str(".name") ?: key) == section
+		}?.value ?: return dnsProxy(profile)
+		uciSet(c, "dnsproxy", "global", buildJsonObject {
+			target.str("upstream_mode")?.let { put("upstream_mode", it) }
+		})
+		uciSet(c, "dnsproxy", "servers", buildJsonObject {
+			putJsonArray("bootstrap") {
+				target.stringList("bootstrap").forEach { add(JsonPrimitive(it)) }
+			}
+			putJsonArray("fallback") {
+				target.stringList("fallback").forEach { add(JsonPrimitive(it)) }
+			}
+			putJsonArray("upstream") {
+				target.stringList("upstream").forEach { add(JsonPrimitive(it)) }
+			}
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "dnsproxy") })
+		reloadDnsProxy(c, "restart")
+		return dnsProxy(profile)
+	}
+
+	private suspend fun uciSet(
+		c: LuciClient,
+		config: String,
+		section: String,
+		values: kotlinx.serialization.json.JsonObject
+	) {
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", config)
+			put("section", section)
+			put("values", values)
+		})
+	}
+
+	private suspend fun reloadDnsProxy(c: LuciClient, action: String) {
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "dnsproxy")
+				put("action", action)
+			})
+		}
+		runCatching {
+			c.exec("/etc/init.d/dnsproxy", if (action == "stop") "stop" else "restart")
+		}
+	}
+
+	suspend fun interfaceConfig(profile: RouterProfile, name: String): IfaceConfig? {
+		val values = runCatching { uciSectionMap(client(profile), "network") }
+			.getOrDefault(emptyMap())
+		val entry = values.entries.firstOrNull { (key, obj) ->
+			key == name || obj.str(".name") == name
+		} ?: return null
+		val data = entry.value
+		return IfaceConfig(
+			section = data.str(".name") ?: entry.key,
+			name = entry.key,
+			proto = data.str("proto").orEmpty(),
+			device = data.str("device").orEmpty(),
+			ipaddr = data.str("ipaddr").orEmpty(),
+			netmask = data.str("netmask").orEmpty(),
+			gateway = data.str("gateway").orEmpty(),
+			dns = data.stringList("dns"),
+			mtu = data.str("mtu").orEmpty(),
+			metric = data.str("metric").orEmpty(),
+			username = data.str("username").orEmpty(),
+			password = data.str("password").orEmpty(),
+			disabled = data.str("disabled") == "1"
+		)
+	}
+
+	suspend fun saveInterfaceConfig(profile: RouterProfile, config: IfaceConfig): IfaceConfig? {
+		val c = client(profile)
+		uciSet(c, "network", config.section, buildJsonObject {
+			put("proto", config.proto)
+			put("device", config.device)
+			put("ipaddr", config.ipaddr)
+			put("netmask", config.netmask)
+			put("gateway", config.gateway)
+			putJsonArray("dns") { config.dns.forEach { add(JsonPrimitive(it)) } }
+			put("mtu", config.mtu)
+			put("metric", config.metric)
+			put("username", config.username)
+			put("password", config.password)
+			put("disabled", if (config.disabled) "1" else "0")
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		reloadNetwork(c)
+		return interfaceConfig(profile, config.name)
+	}
+
+
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
 		ZapretVersionState(
 			testedAt = data.str("ts"),
@@ -1697,6 +1861,17 @@ private fun JsonObject.long(key: String): Long? =
 
 private fun JsonObject.bool(key: String): Boolean? =
 	this[key]?.jsonPrimitive?.booleanOrNull
+
+private fun JsonObject.stringList(key: String): List<String> {
+	val element = this[key] ?: return emptyList()
+	return when (element) {
+		is JsonArray -> element.mapNotNull { it.jsonPrimitive.contentOrNull }
+		else -> element.jsonPrimitive.contentOrNull
+			?.takeIf { it.isNotBlank() }
+			?.let { listOf(it) }
+			.orEmpty()
+	}
+}
 
 private fun JsonObject.firstIpv4(): String? =
 	this["ipv4-address"]?.jsonArray?.firstOrNull()
