@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +48,10 @@ import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.WifiNetworkConfig
+import io.github.moseszz007.kokaremote.data.WifiNetworkInfo
+import io.github.moseszz007.kokaremote.data.WifiRadioConfig
+import io.github.moseszz007.kokaremote.data.WifiRadioInfo
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
@@ -358,15 +363,22 @@ private fun splitList(text: String): List<String> =
 
 @Composable
 fun WifiScreen(vm: MainViewModel) {
-	val state by vm.radios.collectAsStateWithLifecycle()
-	var edit by remember { mutableStateOf<RadioInfo?>(null) }
+	val state by vm.wifi.collectAsStateWithLifecycle()
+	val busy by vm.wifiBusy.collectAsStateWithLifecycle()
+	var radioEdit by remember { mutableStateOf<WifiRadioInfo?>(null) }
+	var networkEdit by remember { mutableStateOf<Pair<WifiRadioInfo, WifiNetworkInfo>?>(null) }
+	var addTo by remember { mutableStateOf<WifiRadioInfo?>(null) }
+	var deleteNetwork by remember { mutableStateOf<Pair<WifiRadioInfo, WifiNetworkInfo>?>(null) }
 
 	when (val s = state) {
 		UiState.Idle, UiState.Loading -> LoadingState()
-		is UiState.Error -> ErrorState(s.message, onRetry = { vm.refreshRadios() })
+		is UiState.Error -> ErrorState(s.message, onRetry = { vm.refreshWifi() })
 		is UiState.Data -> {
 			if (s.value.isEmpty()) {
-				EmptyState("Wi-Fi не найден", "На этом роутере нет беспроводных интерфейсов или iwinfo недоступен")
+				EmptyState(
+					"Wi-Fi не найден",
+					"В UCI нет секций wireless. На этом роутере нет Wi-Fi или он не настроен."
+				)
 			} else {
 				LazyColumn(
 					modifier = Modifier.fillMaxSize(),
@@ -374,12 +386,13 @@ fun WifiScreen(vm: MainViewModel) {
 					verticalArrangement = Arrangement.spacedBy(12.dp)
 				) {
 					items(s.value, key = { it.device }) { radio ->
-						RadioCard(
+						WifiRadioCard(
 							radio = radio,
-							onEdit = { edit = radio },
-							onGuest = { enabled ->
-								radio.guestSectionId?.let { vm.setGuest(it, enabled) }
-							}
+							busy = busy,
+							onEditRadio = { radioEdit = radio },
+							onEditNetwork = { networkEdit = radio to it },
+							onAdd = { addTo = radio },
+							onDelete = { deleteNetwork = radio to it }
 						)
 					}
 				}
@@ -387,19 +400,61 @@ fun WifiScreen(vm: MainViewModel) {
 		}
 	}
 
-	edit?.let { radio ->
-		WifiEditDialog(
+	radioEdit?.let { radio ->
+		WifiRadioDialog(
 			radio = radio,
-			onSave = { ssid, password ->
-				radio.sectionId?.let { vm.setWifi(it, ssid, password) }
+			onSave = { config ->
+				vm.saveWifiRadio(config)
+				radioEdit = null
 			},
-			onDismiss = { edit = null }
+			onDismiss = { radioEdit = null }
+		)
+	}
+
+	networkEdit?.let { (radio, network) ->
+		WifiNetworkDialog(
+			radio = radio,
+			network = network,
+			onSave = { config ->
+				vm.saveWifiNetwork(config)
+				networkEdit = null
+			},
+			onDismiss = { networkEdit = null }
+		)
+	}
+
+	addTo?.let { radio ->
+		WifiAddNetworkDialog(
+			radio = radio,
+			onSave = { network, ssid, key, isolate ->
+				vm.addWifiNetwork(radio.device, network, ssid, key, isolate)
+				addTo = null
+			},
+			onDismiss = { addTo = null }
+		)
+	}
+
+	deleteNetwork?.let { (_, network) ->
+		ConfirmDialog(
+			title = "Удалить сеть ${network.ssid}?",
+			text = "Точка доступа будет удалена из конфигурации. Подключённые устройства отключатся.",
+			confirmLabel = "Удалить",
+			danger = true,
+			onConfirm = { vm.deleteWifiNetwork(network.section, network.ssid) },
+			onDismiss = { deleteNetwork = null }
 		)
 	}
 }
 
 @Composable
-private fun RadioCard(radio: RadioInfo, onEdit: () -> Unit, onGuest: (Boolean) -> Unit) {
+private fun WifiRadioCard(
+	radio: WifiRadioInfo,
+	busy: Boolean,
+	onEditRadio: () -> Unit,
+	onEditNetwork: (WifiNetworkInfo) -> Unit,
+	onAdd: () -> Unit,
+	onDelete: (WifiNetworkInfo) -> Unit
+) {
 	KokaCard {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Icon(
@@ -409,56 +464,183 @@ private fun RadioCard(radio: RadioInfo, onEdit: () -> Unit, onGuest: (Boolean) -
 			)
 			Spacer(Modifier.width(10.dp))
 			Column(modifier = Modifier.weight(1f)) {
-				Text(radio.ssid.ifBlank { "скрытая сеть" }, style = MaterialTheme.typography.titleMedium)
+				Text(radio.device, style = MaterialTheme.typography.titleMedium)
 				Text(
-					radio.device,
-					style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+					listOfNotNull(
+						radio.band?.let { "band $it" },
+						radio.channel?.let { "канал $it" },
+						radio.htmode
+					).joinToString(" · ").ifBlank { "радио" },
+					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
-			StatusPill(online = true, textOn = "активна", textOff = "активна")
+			StatusPill(online = !radio.disabled, textOn = "включено", textOff = "выключено")
 		}
 
-		Spacer(Modifier.height(8.dp))
-		LabelValue("Канал", radio.channel?.toString() ?: "—")
-		LabelValue("Сигнал", radio.signal?.let { "$it dBm" } ?: "—")
-		LabelValue("Режим", radio.mode ?: "—")
+		Spacer(Modifier.height(6.dp))
+		LabelValue("Мощность", radio.txpower?.let { "$it dBm" } ?: "—")
+		LabelValue("Страна", radio.country ?: "—")
 
-		Spacer(Modifier.height(10.dp))
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			OutlinedButton(onClick = onEdit, enabled = radio.sectionId != null) {
-				Text("Изменить SSID/пароль")
+		if (radio.networks.isEmpty()) {
+			Spacer(Modifier.height(6.dp))
+			Text(
+				"На этом радио нет точек доступа.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		} else {
+			radio.networks.forEach { network ->
+				Spacer(Modifier.height(8.dp))
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text(
+							network.ssid.ifBlank { "скрытая сеть" },
+							style = MaterialTheme.typography.bodyLarge
+						)
+						Text(
+							buildString {
+								append(network.encryption ?: "—")
+								if (network.network != null) append(" · ${network.network}")
+								if (network.hidden) append(" · скрыта")
+								if (network.isolate) append(" · изолирована")
+								if (network.guest) append(" · гостевая")
+								if (network.disabled) append(" · выключена")
+							},
+							style = MaterialTheme.typography.labelSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+					TextButton(onClick = { onEditNetwork(network) }, enabled = !busy) {
+						Text("Изменить")
+					}
+					TextButton(onClick = { onDelete(network) }, enabled = !busy) {
+						Text("Удалить")
+					}
+				}
 			}
 		}
 
-		if (radio.guest && radio.guestSectionId != null) {
-			Spacer(Modifier.height(8.dp))
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				KokaSwitch(
-					checked = radio.guestEnabled,
-					onCheckedChange = onGuest
-				)
-				Spacer(Modifier.width(8.dp))
-				Text("Гостевая сеть", style = MaterialTheme.typography.bodyMedium)
+		Spacer(Modifier.height(8.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			OutlinedButton(onClick = onEditRadio, enabled = !busy) {
+				Text("Настроить радио")
+			}
+			TextButton(onClick = onAdd, enabled = !busy) {
+				Text("Добавить сеть")
 			}
 		}
 	}
 }
 
 @Composable
-private fun WifiEditDialog(
-	radio: RadioInfo,
-	onSave: (String, String?) -> Unit,
+private fun WifiRadioDialog(
+	radio: WifiRadioInfo,
+	onSave: (WifiRadioConfig) -> Unit,
 	onDismiss: () -> Unit
 ) {
-	var ssid by remember(radio) { mutableStateOf(radio.ssid) }
-	var password by remember(radio) { mutableStateOf("") }
+	var band by remember(radio) { mutableStateOf(radio.band ?: "2g") }
+	var channel by remember(radio) { mutableStateOf(radio.channel ?: "auto") }
+	var htmode by remember(radio) { mutableStateOf(radio.htmode ?: "") }
+	var txpower by remember(radio) { mutableStateOf(radio.txpower ?: "") }
+	var country by remember(radio) { mutableStateOf(radio.country ?: "") }
+	var disabled by remember(radio) { mutableStateOf(radio.disabled) }
 
 	AlertDialog(
 		onDismissRequest = onDismiss,
-		title = { Text("Wi-Fi: ${radio.device}") },
+		title = { Text("Радио ${radio.device}") },
 		text = {
-			Column {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Диапазон", style = MaterialTheme.typography.bodyMedium)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					listOf("2g", "5g", "6g").forEach { value ->
+						FilterChip(
+							selected = band == value,
+							onClick = { band = value },
+							label = { Text(value) }
+						)
+					}
+				}
+				OutlinedTextField(
+					value = channel,
+					onValueChange = { channel = it },
+					label = { Text("Канал") },
+					supportingText = { Text("auto или номер канала") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = htmode,
+					onValueChange = { htmode = it },
+					label = { Text("Ширина канала") },
+					supportingText = { Text("HT20, HT40, VHT80, HE80…") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = txpower,
+					onValueChange = { txpower = it.filter(Char::isDigit) },
+					label = { Text("Мощность, dBm") },
+					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = country,
+					onValueChange = { country = it },
+					label = { Text("Страна") },
+					supportingText = { Text("RU, DE, US…") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Column(modifier = Modifier.weight(1f)) {
+						Text("Радио выключено", style = MaterialTheme.typography.bodyMedium)
+					}
+					KokaSwitch(checked = disabled, onCheckedChange = { disabled = it })
+				}
+			}
+		},
+		confirmButton = {
+			Button(onClick = {
+				onSave(
+					WifiRadioConfig(
+						device = radio.device,
+						band = band,
+						channel = channel.trim(),
+						htmode = htmode.trim(),
+						txpower = txpower.trim(),
+						country = country.trim().uppercase(),
+						disabled = disabled
+					)
+				)
+			}) { Text("Применить") }
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss) { Text("Отмена") }
+		}
+	)
+}
+
+@Composable
+private fun WifiNetworkDialog(
+	radio: WifiRadioInfo,
+	network: WifiNetworkInfo,
+	onSave: (WifiNetworkConfig) -> Unit,
+	onDismiss: () -> Unit
+) {
+	var ssid by remember(network) { mutableStateOf(network.ssid) }
+	var encryption by remember(network) { mutableStateOf(network.encryption ?: "psk2") }
+	var password by remember(network) { mutableStateOf("") }
+	var hidden by remember(network) { mutableStateOf(network.hidden) }
+	var isolate by remember(network) { mutableStateOf(network.isolate) }
+	var disabled by remember(network) { mutableStateOf(network.disabled) }
+
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Сеть ${network.ssid}") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedTextField(
 					value = ssid,
 					onValueChange = { ssid = it },
@@ -466,7 +648,16 @@ private fun WifiEditDialog(
 					singleLine = true,
 					modifier = Modifier.fillMaxWidth()
 				)
-				Spacer(Modifier.height(8.dp))
+				Text("Шифрование", style = MaterialTheme.typography.bodyMedium)
+				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					listOf("psk2", "psk", "psk-mixed", "sae", "none").forEach { value ->
+						FilterChip(
+							selected = encryption == value,
+							onClick = { encryption = value },
+							label = { Text(value) }
+						)
+					}
+				}
 				OutlinedTextField(
 					value = password,
 					onValueChange = { password = it },
@@ -474,24 +665,105 @@ private fun WifiEditDialog(
 					singleLine = true,
 					modifier = Modifier.fillMaxWidth()
 				)
-				Spacer(Modifier.height(8.dp))
+				ToggleWifiLine("Скрыть SSID", hidden) { hidden = it }
+				ToggleWifiLine("Изолировать клиентов", isolate) { isolate = it }
+				ToggleWifiLine("Сеть выключена", disabled) { disabled = it }
 				Text(
-					"Если менять только SSID, пароль оставьте пустым. Смена применится через wifi reload.",
-					style = MaterialTheme.typography.bodySmall,
+					"Пустой пароль оставит текущий. После сохранения Wi-Fi перезагрузится.",
+					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
 		},
 		confirmButton = {
 			Button(onClick = {
-				onSave(ssid.trim(), password.ifBlank { null })
-				onDismiss()
+				onSave(
+					WifiNetworkConfig(
+						section = network.section,
+						device = radio.device,
+						ssid = ssid.trim(),
+						network = network.network ?: "lan",
+						encryption = encryption,
+						key = password,
+						hidden = hidden,
+						isolate = isolate,
+						disabled = disabled,
+						guest = network.guest
+					)
+				)
 			}) { Text("Применить") }
 		},
 		dismissButton = {
 			TextButton(onClick = onDismiss) { Text("Отмена") }
 		}
 	)
+}
+
+@Composable
+private fun WifiAddNetworkDialog(
+	radio: WifiRadioInfo,
+	onSave: (String, String, String, Boolean) -> Unit,
+	onDismiss: () -> Unit
+) {
+	var ssid by remember { mutableStateOf("") }
+	var password by remember { mutableStateOf("") }
+	var network by remember { mutableStateOf("lan") }
+	var isolate by remember { mutableStateOf(false) }
+	val valid = ssid.isNotBlank() && password.length >= 8
+
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Новая сеть на ${radio.device}") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedTextField(
+					value = ssid,
+					onValueChange = { ssid = it },
+					label = { Text("SSID") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = password,
+					onValueChange = { password = it },
+					label = { Text("Пароль (мин. 8)") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				OutlinedTextField(
+					value = network,
+					onValueChange = { network = it },
+					label = { Text("Сеть (network)") },
+					supportingText = { Text("Обычно lan или guest") },
+					singleLine = true,
+					modifier = Modifier.fillMaxWidth()
+				)
+				ToggleWifiLine("Изолировать клиентов", isolate) { isolate = it }
+				Text(
+					"Будет создана точка доступа psk2. Сеть guest должна быть настроена в LuCI.",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+		},
+		confirmButton = {
+			Button(
+				onClick = { onSave(network.trim().ifBlank { "lan" }, ssid.trim(), password, isolate) },
+				enabled = valid
+			) { Text("Создать") }
+		},
+		dismissButton = {
+			TextButton(onClick = onDismiss) { Text("Отмена") }
+		}
+	)
+}
+
+@Composable
+private fun ToggleWifiLine(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+		KokaSwitch(checked = checked, onCheckedChange = onChange)
+	}
 }
 
 @Composable

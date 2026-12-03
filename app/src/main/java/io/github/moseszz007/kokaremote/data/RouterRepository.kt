@@ -1367,6 +1367,117 @@ class RouterRepository(
 		return interfaceConfig(profile, config.name)
 	}
 
+	suspend fun wifiRadios(profile: RouterProfile): List<WifiRadioInfo> {
+		val values = runCatching { uciSectionMap(client(profile), "wireless") }
+			.getOrDefault(emptyMap())
+		val deviceSections = values.filter { it.value.str(".type") == "wifi-device" }
+		return deviceSections.map { (key, device) ->
+			val name = device.str(".name") ?: key
+			val networks = values
+				.filter { (_, obj) ->
+					obj.str(".type") == "wifi-iface" &&
+						obj.str("device") == name &&
+						(obj.str("mode") == null || obj.str("mode") == "ap")
+				}
+				.map { (sectionKey, obj) ->
+					val section = obj.str(".name") ?: sectionKey
+					val network = obj.str("network")
+					val ssid = obj.str("ssid").orEmpty()
+					WifiNetworkInfo(
+						section = section,
+						ssid = ssid,
+						network = network,
+						encryption = obj.str("encryption"),
+						hidden = obj.str("hidden") == "1",
+						isolate = obj.str("isolate") == "1",
+						disabled = obj.str("disabled") == "1",
+						guest = network?.contains("guest", true) == true ||
+							ssid.contains("guest", true) ||
+							section.contains("guest", true)
+					)
+				}
+				.sortedBy { it.ssid.lowercase() }
+			WifiRadioInfo(
+				device = name,
+				band = device.str("band"),
+				channel = device.str("channel"),
+				htmode = device.str("htmode"),
+				txpower = device.str("txpower"),
+				country = device.str("country"),
+				disabled = device.str("disabled") == "1",
+				networks = networks
+			)
+		}
+	}
+
+	suspend fun saveWifiRadio(profile: RouterProfile, config: WifiRadioConfig) {
+		val c = client(profile)
+		uciSet(c, "wireless", config.device, buildJsonObject {
+			put("band", config.band)
+			put("channel", config.channel)
+			put("htmode", config.htmode)
+			put("txpower", config.txpower)
+			put("country", config.country)
+			put("disabled", if (config.disabled) "1" else "0")
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
+		reloadWireless(c)
+	}
+
+	suspend fun saveWifiNetwork(profile: RouterProfile, config: WifiNetworkConfig) {
+		val c = client(profile)
+		uciSet(c, "wireless", config.section, buildJsonObject {
+			put("ssid", config.ssid)
+			put("encryption", config.encryption)
+			if (config.key.isNotBlank()) put("key", config.key)
+			put("hidden", if (config.hidden) "1" else "0")
+			put("isolate", if (config.isolate) "1" else "0")
+			put("disabled", if (config.disabled) "1" else "0")
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
+		reloadWireless(c)
+	}
+
+	suspend fun addWifiNetwork(
+		profile: RouterProfile,
+		device: String,
+		network: String,
+		ssid: String,
+		key: String,
+		isolate: Boolean
+	) {
+		val c = client(profile)
+		val added = c.ubus("uci", "add", buildJsonObject {
+			put("config", "wireless")
+			put("type", "wifi-iface")
+		})
+		val section = runCatching { added.jsonObject.str("section") }.getOrNull()
+			?: throw IOException("Роутер не вернул секцию Wi-Fi")
+		uciSet(c, "wireless", section, buildJsonObject {
+			put("device", device)
+			put("network", network)
+			put("mode", "ap")
+			put("ssid", ssid)
+			put("encryption", "psk2")
+			put("key", key)
+			put("isolate", if (isolate) "1" else "0")
+			put("disabled", "0")
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
+		reloadWireless(c)
+	}
+
+	suspend fun deleteWifiNetwork(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "wireless")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
+		reloadWireless(c)
+	}
+
+
 
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
 		ZapretVersionState(

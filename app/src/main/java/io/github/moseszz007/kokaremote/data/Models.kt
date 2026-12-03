@@ -444,6 +444,51 @@ data class IfaceConfig(
 	val disabled: Boolean
 )
 
+data class WifiRadioInfo(
+	val device: String,
+	val band: String?,
+	val channel: String?,
+	val htmode: String?,
+	val txpower: String?,
+	val country: String?,
+	val disabled: Boolean,
+	val networks: List<WifiNetworkInfo>
+)
+
+data class WifiNetworkInfo(
+	val section: String,
+	val ssid: String,
+	val network: String?,
+	val encryption: String?,
+	val hidden: Boolean,
+	val isolate: Boolean,
+	val disabled: Boolean,
+	val guest: Boolean
+)
+
+data class WifiRadioConfig(
+	val device: String,
+	val band: String,
+	val channel: String,
+	val htmode: String,
+	val txpower: String,
+	val country: String,
+	val disabled: Boolean
+)
+
+data class WifiNetworkConfig(
+	val section: String,
+	val device: String,
+	val ssid: String,
+	val network: String,
+	val encryption: String,
+	val key: String,
+	val hidden: Boolean,
+	val isolate: Boolean,
+	val disabled: Boolean,
+	val guest: Boolean
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

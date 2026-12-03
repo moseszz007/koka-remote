@@ -104,7 +104,7 @@ fun MainShell(
 		when (tab) {
 			0 -> if (vm.dashboard.value is UiState.Idle) vm.refreshDashboard()
 			1 -> if (vm.interfaces.value is UiState.Idle) vm.refreshInterfaces()
-			2 -> if (vm.radios.value is UiState.Idle) vm.refreshRadios()
+			2 -> if (vm.wifi.value is UiState.Idle) vm.refreshWifi()
 			3 -> if (vm.services.value is UiState.Idle) vm.refreshServices()
 		}
 	}
@@ -234,7 +234,7 @@ fun MainShell(
 						when (tab) {
 							0 -> vm.refreshDashboard()
 							1 -> vm.refreshInterfaces()
-							2 -> vm.refreshRadios()
+							2 -> vm.refreshWifi()
 							3 -> vm.refreshServices()
 						}
 					}) {

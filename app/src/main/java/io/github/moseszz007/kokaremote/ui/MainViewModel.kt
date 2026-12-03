@@ -20,6 +20,9 @@ import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.SessionExpiredException
 import io.github.moseszz007.kokaremote.data.StrategyTestResult
 import io.github.moseszz007.kokaremote.data.UiState
+import io.github.moseszz007.kokaremote.data.WifiNetworkConfig
+import io.github.moseszz007.kokaremote.data.WifiRadioConfig
+import io.github.moseszz007.kokaremote.data.WifiRadioInfo
 import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretDohState
 import io.github.moseszz007.kokaremote.data.ZapretListContent
@@ -96,6 +99,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val dnsProxyBusy = MutableStateFlow(false)
 	val interfaceConfig = MutableStateFlow<IfaceConfig?>(null)
 	val interfaceConfigBusy = MutableStateFlow(false)
+	val wifi = MutableStateFlow<UiState<List<WifiRadioInfo>>>(UiState.Idle)
+	val wifiBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -148,6 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		dnsProxy.value = null
 		interfaceConfig.value = null
+		wifi.value = UiState.Idle
 		refreshDashboard()
 	}
 
@@ -214,6 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		dnsProxy.value = null
 		interfaceConfig.value = null
+		wifi.value = UiState.Idle
 		}
 	}
 
@@ -260,6 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		dnsProxy.value = null
 		interfaceConfig.value = null
+		wifi.value = UiState.Idle
 		}
 	}
 
@@ -969,6 +977,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				interfaceConfigBusy.value = false
+			}
+		}
+	}
+
+	fun refreshWifi() {
+		load(wifi) { repo.wifiRadios(it) }
+	}
+
+	fun saveWifiRadio(config: WifiRadioConfig) {
+		wifiAction("Радио ${config.device} сохранено") { profile ->
+			repo.saveWifiRadio(profile, config)
+		}
+	}
+
+	fun saveWifiNetwork(config: WifiNetworkConfig) {
+		wifiAction("Сеть ${config.ssid} сохранена") { profile ->
+			repo.saveWifiNetwork(profile, config)
+		}
+	}
+
+	fun addWifiNetwork(device: String, network: String, ssid: String, key: String, isolate: Boolean) {
+		wifiAction("Сеть $ssid добавлена") { profile ->
+			repo.addWifiNetwork(profile, device, network, ssid, key, isolate)
+		}
+	}
+
+	fun deleteWifiNetwork(section: String, ssid: String) {
+		wifiAction("Сеть $ssid удалена") { profile ->
+			repo.deleteWifiNetwork(profile, section)
+		}
+	}
+
+	private fun wifiAction(message: String, block: suspend (RouterProfile) -> Unit) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			wifiBusy.value = true
+			try {
+				block(profile)
+				wifi.value = UiState.Data(repo.wifiRadios(profile))
+				messages.emit(message)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				wifiBusy.value = false
 			}
 		}
 	}
