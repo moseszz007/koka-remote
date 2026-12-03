@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
@@ -77,6 +78,7 @@ fun MainShell(
 	var tab by remember { mutableIntStateOf(0) }
 	var showWeb by remember { mutableStateOf(false) }
 	var showSettings by remember { mutableStateOf(false) }
+	var showDiagnostics by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
 	LaunchedEffect(vm) {
@@ -99,6 +101,11 @@ fun MainShell(
 
 	if (showSettings) {
 		SettingsScreen(vm = vm, onBack = { showSettings = false })
+		return
+	}
+
+	if (showDiagnostics) {
+		DiagnosticsScreen(vm = vm, profile = profile, onBack = { showDiagnostics = false })
 		return
 	}
 
@@ -211,6 +218,7 @@ fun MainShell(
 				3 -> ServicesScreen(vm = vm)
 				else -> MoreScreen(
 					onWeb = { showWeb = true },
+					onDiagnostics = { showDiagnostics = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
 					onLogout = { vm.logout() }
@@ -263,6 +271,7 @@ private fun LoginDialog(onLogin: (String) -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun MoreScreen(
 	onWeb: () -> Unit,
+	onDiagnostics: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
 	onLogout: () -> Unit
@@ -278,6 +287,7 @@ private fun MoreScreen(
 	) {
 		SectionTitle("Ещё")
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
+		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
 		MoreRow("Выйти из сессии", "Забыть cookie и session на этом устройстве", Icons.Outlined.Logout, onLogout)
@@ -291,8 +301,8 @@ private fun MoreScreen(
 			text = {
 				Text(
 					"Android-клиент для OpenWrt/LuCI в стиле темы Koka.\n\n" +
-						"Версия ${BuildConfig.VERSION_NAME} (MVP).\n" +
-						"Нативные экраны + WebView для полного LuCI."
+						"Версия ${BuildConfig.VERSION_NAME}.\n" +
+						"Нативные экраны, диагностика сети и WebView для полного LuCI."
 				)
 			},
 			confirmButton = {

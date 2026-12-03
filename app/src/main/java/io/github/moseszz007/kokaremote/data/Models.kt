@@ -14,7 +14,9 @@ data class RouterProfile(
 	val username: String = "root",
 	val allowSelfSigned: Boolean = true,
 	val updateCommand: String = "",
-	val avatar: String = ""
+	val avatar: String = "",
+	/** Свободная категория: «Дом», «Работа», «Дача» и т. п. Пусто — без категории. */
+	val category: String = ""
 ) {
 	val baseUrl: String
 		get() {
@@ -50,7 +52,20 @@ data class Dashboard(
 	val memAvailable: Long,
 	val temperature: Double?,
 	val clients: Int?,
-	val updatedAt: Long = System.currentTimeMillis()
+	val updatedAt: Long = System.currentTimeMillis(),
+	val openWrtRelease: String? = null,
+	val kernel: String? = null,
+	val architecture: String? = null,
+	val cpuModel: String? = null,
+	val load1: Double = 0.0,
+	val load5: Double = 0.0,
+	val load15: Double = 0.0,
+	val dns: List<String> = emptyList(),
+	val gateway: String? = null,
+	val rxBytes: Long = 0L,
+	val txBytes: Long = 0L,
+	val rxSpeed: Long = 0L,
+	val txSpeed: Long = 0L
 ) {
 	val memUsed: Long get() = (memTotal - memAvailable).coerceAtLeast(0)
 	val memUsedRatio: Float get() = if (memTotal <= 0) 0f else (memUsed.toFloat() / memTotal).coerceIn(0f, 1f)

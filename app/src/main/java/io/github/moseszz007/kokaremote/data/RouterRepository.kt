@@ -23,6 +23,10 @@ class RouterRepository(
 	private val store: SecureStore
 ) {
 
+	/** Последний срез счётчиков /proc/net/dev для расчёта скорости. */
+	private data class NetSample(val at: Long, val rx: Long, val tx: Long)
+	private val netSamples = mutableMapOf<String, NetSample>()
+
 	fun routers(): List<RouterProfile> = store.routers()
 
 	fun saveRouters(routers: List<RouterProfile>) = store.saveRouters(routers)
@@ -75,12 +79,31 @@ class RouterRepository(
 			?: runCatching { c.ubus("network.interface.lan", "status").jsonObject }.getOrNull()
 
 		// ubus system.info отдаёт load average, умноженный на 65536.
-		val rawLoad = info["load"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: 0.0
-		val load = if (rawLoad > 100.0) rawLoad / 65536.0 else rawLoad
-		val cpuCores = readText(c, "/proc/cpuinfo")
+		val rawLoads = info["load"]?.jsonArray
+			?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+			.orEmpty()
+		fun normalizeLoad(value: Double): Double = if (value > 100.0) value / 65536.0 else value
+		val load = normalizeLoad(rawLoads.getOrElse(0) { 0.0 })
+		val load5 = normalizeLoad(rawLoads.getOrElse(1) { 0.0 })
+		val load15 = normalizeLoad(rawLoads.getOrElse(2) { 0.0 })
+
+		val cpuinfo = readText(c, "/proc/cpuinfo")
+		val cpuCores = cpuinfo
 			?.lineSequence()
 			?.count { it.trimStart().startsWith("processor") }
 			?.takeIf { it > 0 } ?: 1
+		val cpuModel = cpuinfo
+			?.lineSequence()
+			?.map { it.trim() }
+			?.firstOrNull {
+				it.startsWith("model name", ignoreCase = true) ||
+					it.startsWith("Hardware", ignoreCase = true) ||
+					it.startsWith("Processor", ignoreCase = true)
+			}
+			?.substringAfter(':', "")
+			?.trim()
+			?.takeIf { it.isNotBlank() }
+
 		val memory = info["memory"]?.jsonObject
 		val memTotal = memory?.get("total")?.jsonPrimitive?.longOrNull ?: 0L
 		val memAvailable = memory?.get("available")?.jsonPrimitive?.longOrNull
@@ -99,6 +122,41 @@ class RouterRepository(
 
 		val clients = clientsFrom(c).size
 
+		val release = board?.get("release")?.let { it as? JsonObject }
+		val openWrtRelease = release?.str("description") ?: release?.str("version")
+		val kernel = board?.str("kernel")
+		val architecture = board?.str("system") ?: board?.str("architecture")
+
+		val dns = runCatching {
+			wan?.get("dns-server")?.jsonArray
+				?.mapNotNull { it.jsonPrimitive.contentOrNull }
+				.orEmpty()
+		}.getOrDefault(emptyList())
+		val gateway = runCatching {
+			wan?.get("route")?.jsonArray
+				?.mapNotNull { it as? JsonObject }
+				?.firstOrNull { it.str("target") == "0.0.0.0" }
+				?.str("nexthop")
+		}.getOrNull()
+
+		// Суммарные счётчики и скорость по разнице между опросами.
+		val netDev = parseNetDev(readText(c, "/proc/net/dev"))
+			.filterKeys { it != "lo" }
+		val rxTotal = netDev.values.sumOf { it.first }
+		val txTotal = netDev.values.sumOf { it.second }
+		val now = System.currentTimeMillis()
+		val previous = netSamples[profile.id]
+		var rxSpeed = 0L
+		var txSpeed = 0L
+		if (previous != null) {
+			val dt = (now - previous.at) / 1000.0
+			if (dt > 0.5) {
+				rxSpeed = (((rxTotal - previous.rx).coerceAtLeast(0)) / dt).toLong()
+				txSpeed = (((txTotal - previous.tx).coerceAtLeast(0)) / dt).toLong()
+			}
+		}
+		netSamples[profile.id] = NetSample(now, rxTotal, txTotal)
+
 		return Dashboard(
 			hostname = info.str("hostname") ?: board?.str("hostname") ?: profile.name,
 			model = board?.str("model"),
@@ -113,7 +171,20 @@ class RouterRepository(
 			memTotal = memTotal,
 			memAvailable = memAvailable,
 			temperature = temperature,
-			clients = clients
+			clients = clients,
+			openWrtRelease = openWrtRelease,
+			kernel = kernel,
+			architecture = architecture,
+			cpuModel = cpuModel,
+			load1 = load,
+			load5 = load5,
+			load15 = load15,
+			dns = dns,
+			gateway = gateway,
+			rxBytes = rxTotal,
+			txBytes = txTotal,
+			rxSpeed = rxSpeed,
+			txSpeed = txSpeed
 		)
 	}
 

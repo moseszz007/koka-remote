@@ -33,11 +33,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material3.AlertDialog
@@ -80,6 +82,7 @@ import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
 import io.github.moseszz007.kokaremote.ui.components.StatusPill
+import io.github.moseszz007.kokaremote.ui.components.formatBytes
 import io.github.moseszz007.kokaremote.ui.components.formatUptime
 import io.github.moseszz007.kokaremote.ui.theme.kokaAmber
 import io.github.moseszz007.kokaremote.ui.theme.kokaGreen
@@ -264,6 +267,52 @@ private fun DashboardContent(
 			LabelValue("Протокол", data.wanProto ?: "—")
 			LabelValue("LAN IP", data.lanIp ?: "—")
 			LabelValue("Устройство", data.wanDevice ?: "—")
+			LabelValue("Шлюз", data.gateway ?: "—")
+			if (data.dns.isNotEmpty()) {
+				LabelValue("DNS", data.dns.joinToString(", "))
+			}
+		}
+
+		KokaCard {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				SectionTitle("Трафик", modifier = Modifier.weight(1f))
+				Icon(
+					Icons.Outlined.SwapVert,
+					contentDescription = null,
+					tint = MaterialTheme.colorScheme.secondary,
+					modifier = Modifier.size(18.dp)
+				)
+			}
+			Spacer(Modifier.height(8.dp))
+			LabelValue("Приём", "${formatRate(data.rxSpeed)} · ${formatBytes(data.rxBytes)}")
+			LabelValue("Передача", "${formatRate(data.txSpeed)} · ${formatBytes(data.txBytes)}")
+			Text(
+				"Скорость считается между обновлениями дашборда. Всего — с момента загрузки роутера.",
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+
+		KokaCard {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				SectionTitle("Система", modifier = Modifier.weight(1f))
+				Icon(
+					Icons.Outlined.Info,
+					contentDescription = null,
+					tint = MaterialTheme.colorScheme.primary,
+					modifier = Modifier.size(18.dp)
+				)
+			}
+			Spacer(Modifier.height(6.dp))
+			LabelValue("OpenWrt", data.openWrtRelease ?: "—")
+			LabelValue("Ядро", data.kernel ?: "—")
+			LabelValue("Архитектура", data.architecture ?: "—")
+			LabelValue("CPU", data.cpuModel ?: "—")
+			LabelValue("Ядер ЦП", data.cpuCores.toString())
+			LabelValue(
+				"Load 1/5/15",
+				"%.2f / %.2f / %.2f".format(Locale.US, data.load1, data.load5, data.load15)
+			)
 		}
 
 		if (services.isNotEmpty()) {
@@ -699,3 +748,17 @@ private fun ActionTile(
 		)
 	}
 }
+
+private fun formatRate(bytesPerSecond: Long): String {
+	if (bytesPerSecond <= 0) return "0 Б/с"
+	val units = listOf("Б/с", "КБ/с", "МБ/с", "ГБ/с")
+	var value = bytesPerSecond.toDouble()
+	var index = 0
+	while (value >= 1024 && index < units.lastIndex) {
+		value /= 1024
+		index++
+	}
+	return if (index == 0) "${bytesPerSecond} ${units[index]}"
+	else "%.1f %s".format(Locale.US, value, units[index])
+}
+
