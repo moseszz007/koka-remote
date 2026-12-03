@@ -296,11 +296,20 @@ class RouterRepository(
 		name: String?
 	) {
 		val c = client(profile)
-		val added = c.ubus("uci", "add", buildJsonObject {
-			put("config", "dhcp")
-			put("type", "host")
-		})
-		val section = runCatching { added.jsonObject.str("section") }.getOrNull()
+		val existing = runCatching { uciSectionMap(c, "dhcp") }.getOrDefault(emptyMap())
+			.entries
+			.firstOrNull { (_, obj) ->
+				obj.str(".type") == "host" &&
+					obj.stringOrArray("mac")?.equals(mac, ignoreCase = true) == true
+			}
+
+		val section = existing?.let { (key, obj) -> obj.str(".name") ?: key }
+			?: runCatching {
+				c.ubus("uci", "add", buildJsonObject {
+					put("config", "dhcp")
+					put("type", "host")
+				}).jsonObject.str("section")
+			}.getOrNull()
 			?: throw IOException("Роутер не вернул секцию для нового резерва")
 
 		c.ubus("uci", "set", buildJsonObject {
