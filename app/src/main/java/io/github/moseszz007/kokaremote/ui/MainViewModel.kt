@@ -18,8 +18,12 @@ import io.github.moseszz007.kokaremote.data.SessionExpiredException
 import io.github.moseszz007.kokaremote.data.StrategyTestResult
 import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.data.ZapretCheck
+import io.github.moseszz007.kokaremote.data.ZapretDohState
+import io.github.moseszz007.kokaremote.data.ZapretListContent
+import io.github.moseszz007.kokaremote.data.ZapretListInfo
 import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
+import io.github.moseszz007.kokaremote.data.ZapretTelegramState
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
 import io.github.moseszz007.kokaremote.data.userMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -66,6 +70,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretTestBusy = MutableStateFlow(false)
 	val zapretProfiles = MutableStateFlow<ZapretProfilesState?>(null)
 	val zapretProfilesBusy = MutableStateFlow(false)
+	val zapretLists = MutableStateFlow<UiState<List<ZapretListInfo>>>(UiState.Idle)
+	val zapretListContent = MutableStateFlow<ZapretListContent?>(null)
+	val zapretListBusy = MutableStateFlow(false)
+	val zapretDoh = MutableStateFlow<ZapretDohState?>(null)
+	val zapretTelegram = MutableStateFlow<ZapretTelegramState?>(null)
+	val zapretServicesBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -108,6 +118,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
 		zapretProfiles.value = null
+		zapretLists.value = UiState.Idle
+		zapretListContent.value = null
+		zapretDoh.value = null
+		zapretTelegram.value = null
 		refreshDashboard()
 	}
 
@@ -164,6 +178,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
 		zapretProfiles.value = null
+		zapretLists.value = UiState.Idle
+		zapretListContent.value = null
+		zapretDoh.value = null
+		zapretTelegram.value = null
 		}
 	}
 
@@ -200,6 +218,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretTestProgress.value = null
 		zapretTestJob?.cancel()
 		zapretProfiles.value = null
+		zapretLists.value = UiState.Idle
+		zapretListContent.value = null
+		zapretDoh.value = null
+		zapretTelegram.value = null
 		}
 	}
 
@@ -484,6 +506,134 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				zapretProfilesBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapretLists() {
+		load(zapretLists) { repo.zapretLists(it) }
+	}
+
+	fun selectZapretList(id: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretListBusy.value = true
+			try {
+				zapretListContent.value = repo.zapretListGet(profile, id)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretListBusy.value = false
+			}
+		}
+	}
+
+	fun saveZapretList(id: String, content: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretListBusy.value = true
+			try {
+				repo.zapretListSet(profile, id, content)
+				zapretListContent.value = ZapretListContent(id, content, big = false)
+				refreshZapretLists()
+				messages.emit("Список сохранён, Zapret перезапущен")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretListBusy.value = false
+			}
+		}
+	}
+
+	fun restoreZapretList(id: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretListBusy.value = true
+			try {
+				zapretListContent.value = repo.zapretListRestore(profile, id)
+				refreshZapretLists()
+				messages.emit("Список восстановлен, Zapret перезапущен")
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretListBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapretServices() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch { reloadZapretServices(profile) }
+	}
+
+	private suspend fun reloadZapretServices(profile: RouterProfile) {
+		zapretDoh.value = runCatching { repo.zapretDoh(profile) }.getOrNull()
+		zapretTelegram.value = runCatching { repo.zapretTelegram(profile) }.getOrNull()
+	}
+
+	fun setDohPower(enabled: Boolean) {
+		zapretServiceAction(if (enabled) "DoH запущен" else "DoH остановлен") { profile ->
+			repo.zapretDohPower(profile, enabled)
+		}
+	}
+
+	fun setDohForce(enabled: Boolean) {
+		zapretServiceAction(
+			if (enabled) "Перехват DNS включён" else "Перехват DNS выключен"
+		) { profile ->
+			repo.zapretDohForce(profile, if (enabled) "auto" else "off")
+		}
+	}
+
+	fun setDohProvider(provider: String) {
+		zapretServiceAction("DoH: $provider применён") { profile ->
+			repo.zapretDohSet(profile, provider)
+		}
+	}
+
+	fun telegramAction(variant: String, title: String, action: String) {
+		val label = when (action) {
+			"install" -> "$title: установка…"
+			"reinstall" -> "$title: переустановка…"
+			"update" -> "$title: обновление…"
+			"remove" -> "$title: удаление…"
+			"restart" -> "$title: перезапуск…"
+			else -> "$title: $action…"
+		}
+		zapretServiceAction(label) { profile ->
+			val ref = repo.zapretTgAction(profile, variant, action)
+			repo.zapretWaitJob(profile, ref.job)
+		}
+	}
+
+	fun telegramWsAction(action: String) {
+		val label = when (action) {
+			"install" -> "sTGWS: установка…"
+			"remove" -> "sTGWS: удаление…"
+			"restart" -> "sTGWS: перезапуск…"
+			"reconfigure" -> "sTGWS: подбор домена…"
+			"update" -> "sTGWS: обновление…"
+			else -> "sTGWS: $action…"
+		}
+		zapretServiceAction(label) { profile ->
+			val ref = repo.zapretTgwsAction(profile, action)
+			repo.zapretWaitJob(profile, ref.job)
+		}
+	}
+
+	private fun zapretServiceAction(message: String, block: suspend (RouterProfile) -> Unit) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretServicesBusy.value = true
+			try {
+				block(profile)
+				delay(1200)
+				reloadZapretServices(profile)
+				messages.emit(message)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretServicesBusy.value = false
 			}
 		}
 	}

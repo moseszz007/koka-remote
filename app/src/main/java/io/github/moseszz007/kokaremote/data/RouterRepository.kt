@@ -565,6 +565,164 @@ class RouterRepository(
 		})
 	}
 
+	suspend fun zapretLists(profile: RouterProfile): List<ZapretListInfo> {
+		val data = client(profile)
+			.ubus("zapret-manager", "zapret_lists_status")
+			.jsonObject
+		return data["lists"]?.jsonArray?.mapNotNull { el ->
+			val obj = el as? JsonObject ?: return@mapNotNull null
+			val id = obj.str("id") ?: return@mapNotNull null
+			ZapretListInfo(
+				id = id,
+				path = obj.str("path").orEmpty(),
+				used = obj.bool("used") == true,
+				exists = obj.bool("exists") == true,
+				count = obj["count"]?.jsonPrimitive?.intOrNull ?: 0,
+				size = obj.long("size") ?: 0L,
+				nochange = obj.bool("nochange") == true
+			)
+		}.orEmpty()
+	}
+
+	suspend fun zapretListGet(profile: RouterProfile, id: String): ZapretListContent {
+		val data = client(profile).ubus("zapret-manager", "zapret_list_get", buildJsonObject {
+			put("id", id)
+		}).jsonObject
+		return ZapretListContent(
+			id = id,
+			content = data.str("content").orEmpty(),
+			big = data.bool("big") == true
+		)
+	}
+
+	suspend fun zapretListSet(profile: RouterProfile, id: String, content: String) {
+		client(profile).ubus("zapret-manager", "zapret_list_set", buildJsonObject {
+			put("id", id)
+			put("content", content)
+		})
+	}
+
+	suspend fun zapretListRestore(profile: RouterProfile, id: String): ZapretListContent {
+		val data = client(profile).ubus("zapret-manager", "zapret_list_restore", buildJsonObject {
+			put("id", id)
+		}).jsonObject
+		return ZapretListContent(
+			id = id,
+			content = data.str("content").orEmpty(),
+			big = data.bool("big") == true
+		)
+	}
+
+	suspend fun zapretDoh(profile: RouterProfile): ZapretDohState? {
+		val data = runCatching {
+			client(profile).ubus("zapret-manager", "doh_status").jsonObject
+		}.getOrNull() ?: return null
+		val failover = data["failover"] as? JsonObject
+		return ZapretDohState(
+			installed = data.bool("installed") == true,
+			running = data.bool("running") == true,
+			stopped = data.bool("stopped") == true,
+			name = data.str("name"),
+			current = data.str("current"),
+			forceDns = data.bool("force_dns") == true,
+			forceMode = data.str("force_mode"),
+			resolvers = data["resolvers"]?.jsonArray?.mapNotNull { el ->
+				when (el) {
+					is JsonObject -> el.str("id") ?: el.str("name")
+					else -> el.jsonPrimitive.contentOrNull
+				}
+			}.orEmpty(),
+			bootstrap = data.str("bootstrap_custom")?.takeIf { it.isNotBlank() },
+			zapretDoh = data.str("zapret_doh"),
+			failoverMode = failover?.str("mode")
+		)
+	}
+
+	suspend fun zapretDohPower(profile: RouterProfile, enabled: Boolean) {
+		client(profile).ubus("zapret-manager", "doh_power", buildJsonObject {
+			put("mode", if (enabled) "on" else "off")
+		})
+	}
+
+	suspend fun zapretDohForce(profile: RouterProfile, mode: String) {
+		client(profile).ubus("zapret-manager", "doh_force_set", buildJsonObject {
+			put("mode", mode)
+		})
+	}
+
+	suspend fun zapretDohSet(profile: RouterProfile, provider: String) {
+		client(profile).ubus("zapret-manager", "doh_set", buildJsonObject {
+			put("provider", provider)
+		})
+	}
+
+	suspend fun zapretTelegram(profile: RouterProfile): ZapretTelegramState? {
+		val c = client(profile)
+		val tg = runCatching {
+			c.ubus("zapret-manager", "tg_status").jsonObject
+		}.getOrNull() ?: return null
+		val ws = runCatching {
+			c.ubus("zapret-manager", "tgws_status").jsonObject
+		}.getOrNull()
+
+		val variants = listOf(
+			parseTgVariant("mtproto", "MTProto", tg),
+			parseTgVariant("socks5", "SOCKS5", tg),
+			parseTgVariant("rust", "Rust", tg)
+		)
+		return ZapretTelegramState(
+			variants = variants,
+			tgwsInstalled = ws?.str("installed")?.let { it != "not_installed" } == true,
+			tgwsRunning = ws?.bool("running") == true,
+			tgwsVersion = ws?.str("version")?.takeIf { it.isNotBlank() },
+			tgwsDomain = ws?.str("domain")?.takeIf { it.isNotBlank() }
+		)
+	}
+
+	suspend fun zapretTgAction(
+		profile: RouterProfile,
+		variant: String,
+		action: String
+	): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "tg_action", buildJsonObject {
+			put("variant", variant)
+			put("action", action)
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretTgwsAction(profile: RouterProfile, action: String): ZapretJobRef {
+		val result = client(profile).ubus("zapret-manager", "tgws_action", buildJsonObject {
+			put("action", action)
+		})
+		return parseJobRef(result)
+	}
+
+	suspend fun zapretWaitJob(profile: RouterProfile, job: String?) {
+		if (job.isNullOrBlank()) return
+		waitZapretJob(client(profile), job, 180_000)
+	}
+
+	private fun parseTgVariant(id: String, title: String, data: JsonObject): ZapretTgVariant =
+		ZapretTgVariant(
+			id = id,
+			title = title,
+			installed = data.str(id) == "installed",
+			running = data.bool("${id}_running") == true,
+			version = data.str("${id}_version")?.takeIf { it.isNotBlank() },
+			latest = data.str("${id}_latest")?.takeIf { it.isNotBlank() },
+			port = data.str("${id}_port")?.takeIf { it.isNotBlank() },
+			link = (data.str("link_$id") ?: data.str("${id}_link"))?.takeIf { it.isNotBlank() }
+		)
+
+	private fun parseJobRef(result: JsonElement): ZapretJobRef {
+		val obj = result as? JsonObject ?: return ZapretJobRef(false, null)
+		return ZapretJobRef(
+			started = obj.bool("started") == true,
+			job = obj.str("job")?.takeIf { it.isNotBlank() }
+		)
+	}
+
 	private suspend fun loadFlowseal(c: LuciClient): List<ZapretStrategy> {
 		var data = c.ubus("zapret-manager", "strategy_list_flowseal", buildJsonObject {
 			put("action", "list")

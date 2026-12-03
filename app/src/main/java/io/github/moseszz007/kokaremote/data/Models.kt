@@ -233,6 +233,60 @@ data class ZapretExclusion(
 	val excluded: Boolean
 )
 
+data class ZapretListInfo(
+	val id: String,
+	val path: String,
+	val used: Boolean,
+	val exists: Boolean,
+	val count: Int,
+	val size: Long,
+	val nochange: Boolean
+)
+
+data class ZapretListContent(
+	val id: String,
+	val content: String,
+	val big: Boolean
+)
+
+data class ZapretDohState(
+	val installed: Boolean,
+	val running: Boolean,
+	val stopped: Boolean,
+	val name: String?,
+	val current: String?,
+	val forceDns: Boolean,
+	val forceMode: String?,
+	val resolvers: List<String>,
+	val bootstrap: String?,
+	val zapretDoh: String?,
+	val failoverMode: String?
+)
+
+data class ZapretTgVariant(
+	val id: String,
+	val title: String,
+	val installed: Boolean,
+	val running: Boolean,
+	val version: String?,
+	val latest: String?,
+	val port: String?,
+	val link: String?
+)
+
+data class ZapretTelegramState(
+	val variants: List<ZapretTgVariant>,
+	val tgwsInstalled: Boolean,
+	val tgwsRunning: Boolean,
+	val tgwsVersion: String?,
+	val tgwsDomain: String?
+)
+
+data class ZapretJobRef(
+	val started: Boolean,
+	val job: String?
+)
+
 data class ExecResult(
 	val code: Int,
 	val stdout: String,

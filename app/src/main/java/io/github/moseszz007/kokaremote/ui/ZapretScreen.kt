@@ -67,6 +67,8 @@ import io.github.moseszz007.kokaremote.ui.components.StatusPill
 fun ZapretScreen(
 	vm: MainViewModel,
 	onOpenProfiles: () -> Unit,
+	onOpenLists: () -> Unit,
+	onOpenServices: () -> Unit,
 	onBack: () -> Unit
 ) {
 	val status by vm.zapret.collectAsStateWithLifecycle()
@@ -186,6 +188,28 @@ fun ZapretScreen(
 						busy = locked,
 						onCheck = { vm.checkZapretConnectivity() }
 					)
+				}
+
+				item {
+					KokaCard {
+						SectionTitle("Дополнительно")
+						Spacer(Modifier.size(4.dp))
+						Text(
+							"Списки доменов, DNS over HTTPS и Telegram-прокси вынесены " +
+								"в отдельные экраны.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+						Spacer(Modifier.size(4.dp))
+						Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+							TextButton(onClick = onOpenLists, enabled = !locked) {
+								Text("Списки доменов")
+							}
+							TextButton(onClick = onOpenServices, enabled = !locked) {
+								Text("DoH и Telegram")
+							}
+						}
+					}
 				}
 
 				item {
