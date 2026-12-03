@@ -175,6 +175,35 @@ data class ZapretCheck(
 	val ipv6Dns: Boolean?
 )
 
+data class ZapretTestStatus(
+	val running: Boolean,
+	val mode: String?,
+	val availableModes: List<String>
+)
+
+data class ZapretTestJob(
+	val done: Boolean,
+	val progress: String?,
+	val log: String?
+)
+
+data class StrategyTestRow(
+	val name: String,
+	val ok: Int,
+	val total: Int
+) {
+	val ratio: Double get() = if (total <= 0) 0.0 else ok.toDouble() / total
+	val percent: Int get() = (ratio * 100).toInt().coerceIn(0, 100)
+}
+
+data class StrategyTestResult(
+	val mode: String,
+	val testedAt: String?,
+	val domains: List<String>,
+	val rows: List<StrategyTestRow>,
+	val control: StrategyTestRow?
+)
+
 data class ExecResult(
 	val code: Int,
 	val stdout: String,

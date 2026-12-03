@@ -15,9 +15,11 @@ import io.github.moseszz007.kokaremote.data.RadioInfo
 import io.github.moseszz007.kokaremote.data.RouterProfile
 import io.github.moseszz007.kokaremote.data.ServiceInfo
 import io.github.moseszz007.kokaremote.data.SessionExpiredException
+import io.github.moseszz007.kokaremote.data.StrategyTestResult
 import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretStatus
+import io.github.moseszz007.kokaremote.data.ZapretTestStatus
 import io.github.moseszz007.kokaremote.data.userMessage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -55,6 +59,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapret = MutableStateFlow<ZapretStatus?>(null)
 	val zapretBusy = MutableStateFlow(false)
 	val zapretCheck = MutableStateFlow<ZapretCheck?>(null)
+	val zapretTestStatus = MutableStateFlow<ZapretTestStatus?>(null)
+	val zapretTestResult = MutableStateFlow<StrategyTestResult?>(null)
+	val zapretTestProgress = MutableStateFlow<String?>(null)
+	val zapretTestBusy = MutableStateFlow(false)
+	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
 	val themeMode = MutableStateFlow(settings.themeMode)
@@ -91,6 +100,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		logs.value = UiState.Idle
 		zapret.value = null
 		zapretCheck.value = null
+		zapretTestStatus.value = null
+		zapretTestResult.value = null
+		zapretTestProgress.value = null
+		zapretTestJob?.cancel()
 		refreshDashboard()
 	}
 
@@ -142,6 +155,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
+		zapretTestStatus.value = null
+		zapretTestResult.value = null
+		zapretTestProgress.value = null
+		zapretTestJob?.cancel()
 		}
 	}
 
@@ -173,6 +190,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
+		zapretTestStatus.value = null
+		zapretTestResult.value = null
+		zapretTestProgress.value = null
+		zapretTestJob?.cancel()
 		}
 	}
 
@@ -285,6 +306,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				zapretBusy.value = false
 			}
 		}
+	}
+
+	fun refreshZapretTest(loadResults: Boolean = true) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			val status = runCatching { repo.zapretTestStatus(profile) }.getOrNull()
+			zapretTestStatus.value = status
+			if (status?.running == true) {
+				val mode = status.mode ?: "v"
+				if (zapretTestJob?.isActive != true) {
+					zapretTestJob = viewModelScope.launch { monitorZapretTest(profile, mode) }
+				}
+				return@launch
+			}
+			if (loadResults && status != null) {
+				val mode = pickTestMode(status)
+				if (mode != null && zapretTestResult.value?.mode != mode) {
+					zapretTestResult.value = runCatching {
+						repo.zapretTestResults(profile, mode)
+					}.getOrNull()
+				}
+			}
+		}
+	}
+
+	fun loadZapretTestResults(mode: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretTestBusy.value = true
+			try {
+				zapretTestResult.value = repo.zapretTestResults(profile, mode)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretTestBusy.value = false
+			}
+		}
+	}
+
+	fun startZapretTest(mode: String) {
+		val profile = activeProfile() ?: return
+		if (zapretTestJob?.isActive == true) return
+		zapretTestJob = viewModelScope.launch {
+			zapretTestBusy.value = true
+			zapretTestProgress.value = "Запускаю тест…"
+			try {
+				repo.zapretTestStart(profile, mode)
+				zapretTestStatus.value = ZapretTestStatus(
+					running = true,
+					mode = mode,
+					availableModes = zapretTestStatus.value?.availableModes.orEmpty()
+				)
+				monitorZapretTest(profile, mode)
+				reloadZapret(profile)
+				messages.emit("Тест стратегий завершён")
+			} catch (e: CancellationException) {
+				// Экран закрыли/сменили роутер — тест на роутере продолжается.
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretTestBusy.value = false
+				zapretTestProgress.value = null
+			}
+		}
+	}
+
+	fun stopZapretTest() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zapretTestBusy.value = true
+			try {
+				repo.zapretTestStop(profile)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zapretTestBusy.value = false
+			}
+		}
+	}
+
+	private suspend fun monitorZapretTest(profile: RouterProfile, mode: String) {
+		var idle = 0
+		for (step in 0 until 480) {
+			delay(2500)
+			val status = runCatching { repo.zapretTestStatus(profile) }.getOrNull()
+			val job = runCatching { repo.zapretTestJob(profile) }.getOrNull()
+			if (job?.progress != null) zapretTestProgress.value = job.progress
+			if (status != null) {
+				zapretTestStatus.value = status
+				if (status.running) idle = 0 else idle++
+			} else {
+				idle++
+			}
+			if (job?.done == true || idle >= 8) break
+		}
+		zapretTestProgress.value = null
+		zapretTestStatus.value = runCatching { repo.zapretTestStatus(profile) }.getOrNull()
+		zapretTestResult.value = runCatching { repo.zapretTestResults(profile, mode) }.getOrNull()
+	}
+
+	private fun pickTestMode(status: ZapretTestStatus): String? {
+		val preferred = listOf("v", "v_flowseal", "current", "flowseal", "youtube")
+		val shown = zapretTestResult.value?.mode
+		if (shown != null && shown in status.availableModes) return shown
+		return preferred.firstOrNull { it in status.availableModes }
 	}
 
 	fun addDhcpReservation(mac: String, ip: String, name: String?) {

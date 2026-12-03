@@ -1,17 +1,23 @@
 package io.github.moseszz007.kokaremote.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bolt
@@ -19,6 +25,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +43,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.data.StrategyTestResult
+import io.github.moseszz007.kokaremote.data.StrategyTestRow
 import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.ZapretStrategy
+import io.github.moseszz007.kokaremote.data.ZapretTestStatus
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
@@ -57,13 +68,22 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val status by vm.zapret.collectAsStateWithLifecycle()
 	val busy by vm.zapretBusy.collectAsStateWithLifecycle()
 	val check by vm.zapretCheck.collectAsStateWithLifecycle()
+	val testStatus by vm.zapretTestStatus.collectAsStateWithLifecycle()
+	val testResult by vm.zapretTestResult.collectAsStateWithLifecycle()
+	val testProgress by vm.zapretTestProgress.collectAsStateWithLifecycle()
+	val testBusy by vm.zapretTestBusy.collectAsStateWithLifecycle()
 
 	var confirmStop by remember { mutableStateOf(false) }
 	var confirmRestart by remember { mutableStateOf(false) }
 	var confirmStrategy by remember { mutableStateOf<ZapretStrategy?>(null) }
+	var confirmTest by remember { mutableStateOf<String?>(null) }
+
+	val testRunning = testStatus?.running == true
+	val locked = busy || testRunning
 
 	LaunchedEffect(Unit) {
 		if (vm.zapret.value == null) vm.refreshZapret()
+		vm.refreshZapretTest()
 	}
 
 	Scaffold(
@@ -82,7 +102,13 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 							strokeWidth = 2.dp
 						)
 					}
-					IconButton(onClick = { vm.refreshZapret() }, enabled = !busy) {
+					IconButton(
+						onClick = {
+							vm.refreshZapret()
+							vm.refreshZapretTest()
+						},
+						enabled = !busy
+					) {
 						Icon(Icons.Outlined.Refresh, contentDescription = "Обновить")
 					}
 				}
@@ -109,7 +135,7 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 				item {
 					ZapretServiceCard(
 						status = s,
-						busy = busy,
+						busy = locked,
 						onStart = { vm.zapretAction("start") },
 						onStop = { confirmStop = true },
 						onRestart = { confirmRestart = true },
@@ -120,15 +146,29 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 				item {
 					ZapretStrategiesCard(
 						status = s,
-						busy = busy,
+						testResult = testResult,
+						busy = locked,
 						onPick = { confirmStrategy = it }
+					)
+				}
+
+				item {
+					ZapretTestCard(
+						status = testStatus,
+						result = testResult,
+						progress = testProgress,
+						busy = testBusy,
+						onStart = { confirmTest = it },
+						onStop = { vm.stopZapretTest() },
+						onLoad = { vm.loadZapretTestResults(it) },
+						onApply = { vm.setZapretStrategy(it) }
 					)
 				}
 
 				item {
 					ZapretSystemCard(
 						status = s,
-						busy = busy,
+						busy = locked,
 						onToggle = { method, enabled, label ->
 							vm.setZapretSystem(method, enabled, label)
 						}
@@ -138,7 +178,7 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 				item {
 					ZapretCheckCard(
 						check = check,
-						busy = busy,
+						busy = locked,
 						onCheck = { vm.checkZapretConnectivity() }
 					)
 				}
@@ -184,6 +224,18 @@ fun ZapretScreen(vm: MainViewModel, onBack: () -> Unit) {
 			confirmLabel = "Применить",
 			onConfirm = { vm.setZapretStrategy(strategy.id) },
 			onDismiss = { confirmStrategy = null }
+		)
+	}
+
+	confirmTest?.let { mode ->
+		ConfirmDialog(
+			title = "Тест стратегий: ${testModeLabel(mode)}",
+			text = "Роутер будет по очереди включать стратегии и проверять доступность сайтов. " +
+				"Это занимает 5–10 минут; Zapret будет перезапускаться, интернет может кратко прерываться. " +
+				"Можно уйти с экрана — тест продолжится на роутере.",
+			confirmLabel = "Запустить тест",
+			onConfirm = { vm.startZapretTest(mode) },
+			onDismiss = { confirmTest = null }
 		)
 	}
 }
@@ -256,6 +308,7 @@ private fun ZapretServiceCard(
 @Composable
 private fun ZapretStrategiesCard(
 	status: ZapretStatus,
+	testResult: StrategyTestResult?,
 	busy: Boolean,
 	onPick: (ZapretStrategy) -> Unit
 ) {
@@ -277,6 +330,11 @@ private fun ZapretStrategiesCard(
 			Spacer(Modifier.size(4.dp))
 			status.strategies.forEach { strategy ->
 				val selected = isCurrentStrategy(status.strategy, strategy.id)
+				val score = if (testResult?.mode == "v" || testResult?.mode == "v_flowseal") {
+					testResult?.rows?.firstOrNull { it.name == strategy.id }
+				} else {
+					null
+				}
 				Row(
 					modifier = Modifier
 						.fillMaxWidth()
@@ -295,6 +353,15 @@ private fun ZapretStrategiesCard(
 						style = MaterialTheme.typography.bodyMedium,
 						modifier = Modifier.weight(1f)
 					)
+					if (score != null) {
+						Text(
+							"${score.ok}/${score.total}",
+							style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+							color = if (score.ratio >= 1.0) MaterialTheme.colorScheme.primary
+							else MaterialTheme.colorScheme.onSurfaceVariant
+						)
+						Spacer(Modifier.width(6.dp))
+					}
 					if (selected) {
 						Text(
 							"активна",
@@ -306,6 +373,194 @@ private fun ZapretStrategiesCard(
 			}
 		}
 	}
+}
+
+@Composable
+private fun ZapretTestCard(
+	status: ZapretTestStatus?,
+	result: StrategyTestResult?,
+	progress: String?,
+	busy: Boolean,
+	onStart: (String) -> Unit,
+	onStop: () -> Unit,
+	onLoad: (String) -> Unit,
+	onApply: (String) -> Unit
+) {
+	val running = status?.running == true
+	KokaCard {
+		SectionTitle("Подбор стратегии")
+		Spacer(Modifier.size(4.dp))
+
+		if (running) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				CircularProgressIndicator(
+					modifier = Modifier.size(18.dp),
+					strokeWidth = 2.dp
+				)
+				Spacer(Modifier.width(8.dp))
+				Text(
+					progress ?: "Тест идёт…",
+					style = MaterialTheme.typography.bodyMedium,
+					modifier = Modifier.weight(1f)
+				)
+			}
+			Spacer(Modifier.size(6.dp))
+			OutlinedButton(onClick = onStop, enabled = true) {
+				Text("Остановить тест")
+			}
+		} else {
+			Text(
+				"Автотест по очереди включает стратегии и проверяет доступность сайтов. " +
+					"Занимает 5–10 минут, Zapret при этом перезапускается.",
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+			Spacer(Modifier.size(8.dp))
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				Button(onClick = { onStart("v") }, enabled = !busy) {
+					Text("Тест v1–vN")
+				}
+				TextButton(onClick = { onStart("current") }, enabled = !busy) {
+					Text("Текущая")
+				}
+			}
+
+			val modes = status?.availableModes.orEmpty()
+			if (modes.isNotEmpty()) {
+				Spacer(Modifier.size(6.dp))
+				Text(
+					"Сохранённые результаты",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.horizontalScroll(rememberScrollState()),
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					modes.forEach { mode ->
+						FilterChip(
+							selected = result?.mode == mode,
+							onClick = { onLoad(mode) },
+							label = { Text(testModeLabel(mode)) }
+						)
+					}
+				}
+			}
+
+			val data = result
+			if (data != null && data.rows.isNotEmpty()) {
+				Spacer(Modifier.size(6.dp))
+				Text(
+					"Тест: ${data.testedAt ?: "—"} · сайтов: ${data.domains.size}",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+				val best = data.rows.firstOrNull()?.takeIf { it.ratio > 0.0 }
+				data.rows.forEach { row ->
+					StrategyResultRow(
+						row = row,
+						best = best != null && row.name == best.name,
+						canApply = V_STRATEGY_RE.matches(row.name),
+						onApply = { onApply(row.name) }
+					)
+				}
+				data.control?.let { control ->
+					Text(
+						"Без Zapret: ${control.ok}/${control.total}",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+			} else if (modes.isNotEmpty()) {
+				Text(
+					"Выберите сохранённый тест выше.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			} else {
+				Text(
+					"Результатов пока нет — запустите тест.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun StrategyResultRow(
+	row: StrategyTestRow,
+	best: Boolean,
+	canApply: Boolean,
+	onApply: () -> Unit
+) {
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(vertical = 4.dp)
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Text(
+				row.name,
+				style = MaterialTheme.typography.bodyMedium,
+				modifier = Modifier.weight(1f)
+			)
+			if (best) {
+				Text(
+					"лучшая",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.primary
+				)
+				Spacer(Modifier.width(6.dp))
+			}
+			Text(
+				"${row.ok}/${row.total}",
+				style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+				color = if (best) MaterialTheme.colorScheme.primary
+				else MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+		Spacer(Modifier.size(3.dp))
+		Box(
+			modifier = Modifier
+				.fillMaxWidth()
+				.height(6.dp)
+				.clip(RoundedCornerShape(3.dp))
+				.background(MaterialTheme.colorScheme.surfaceVariant)
+		) {
+			Box(
+				modifier = Modifier
+					.fillMaxWidth(row.ratio.toFloat().coerceIn(0f, 1f))
+					.height(6.dp)
+					.background(
+						if (best) MaterialTheme.colorScheme.primary
+						else MaterialTheme.colorScheme.tertiary
+					)
+			)
+		}
+		if (canApply) {
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.End
+			) {
+				TextButton(onClick = onApply) { Text("Применить") }
+			}
+		}
+	}
+}
+
+private val V_STRATEGY_RE = Regex("""^v\d+$""")
+
+private fun testModeLabel(mode: String): String = when (mode) {
+	"v" -> "v1–vN"
+	"v_flowseal" -> "v + Flowseal"
+	"current" -> "Текущая"
+	"flowseal" -> "Flowseal"
+	"youtube" -> "YouTube"
+	else -> mode
 }
 
 @Composable

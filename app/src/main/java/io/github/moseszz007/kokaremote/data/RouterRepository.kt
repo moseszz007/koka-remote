@@ -437,6 +437,59 @@ class RouterRepository(
 		)
 	}
 
+	suspend fun zapretTestStatus(profile: RouterProfile): ZapretTestStatus {
+		val data = client(profile).ubus("zapret-manager", "test_status").jsonObject
+		val available = data.entries
+			.filter { (key, value) ->
+				key.startsWith("has_results_") &&
+					value.jsonPrimitive.booleanOrNull == true
+			}
+			.map { it.key.removePrefix("has_results_") }
+			.filter { it in ZAPRET_TEST_MODES }
+		return ZapretTestStatus(
+			running = data.bool("running") == true,
+			mode = data.str("mode"),
+			availableModes = available
+		)
+	}
+
+	suspend fun zapretTestStart(profile: RouterProfile, mode: String) {
+		client(profile).ubus("zapret-manager", "test_action", buildJsonObject {
+			put("action", "start")
+			put("mode", mode)
+		})
+	}
+
+	suspend fun zapretTestStop(profile: RouterProfile) {
+		client(profile).ubus("zapret-manager", "test_action", buildJsonObject {
+			put("action", "stop")
+		})
+	}
+
+	suspend fun zapretTestJob(profile: RouterProfile): ZapretTestJob {
+		val c = client(profile)
+		val status = c.ubus("zapret-manager", "job_status", buildJsonObject {
+			put("job", "strategy_test")
+		}).jsonObject
+		val lines = runCatching {
+			c.ubus("zapret-manager", "log_tail", buildJsonObject {
+				put("job", "strategy_test")
+			}).jsonObject.str("lines")
+		}.getOrNull()
+		return ZapretTestJob(
+			done = status.bool("done") == true,
+			progress = testProgress(lines),
+			log = lines
+		)
+	}
+
+	suspend fun zapretTestResults(profile: RouterProfile, mode: String): StrategyTestResult {
+		val data = client(profile).ubus("zapret-manager", "test_results", buildJsonObject {
+			put("mode", mode)
+		}).jsonObject
+		return parseStrategyTest(mode, data.str("detail"), data.str("lines"))
+	}
+
 	private suspend fun uciSectionMap(c: LuciClient, config: String): Map<String, JsonObject> {
 		val root = c.ubus("uci", "get", buildJsonObject { put("config", config) }).jsonObject
 		val values = (root["values"] as? JsonObject) ?: root
@@ -729,6 +782,79 @@ class RouterRepository(
 }
 
 private val INIT_COMMAND_RE = Regex("""^/etc/init\.d/([\w.-]+)\s+(start|stop|restart|reload)$""")
+
+private val ZAPRET_TEST_MODES = listOf("v", "v_flowseal", "current", "flowseal", "youtube")
+
+private val STRATEGY_TEST_LINE_RE = Regex("""^(.*?)\s*→\s*(\d+)/(\d+)\s*$""")
+
+private fun parseStrategyTest(
+	mode: String,
+	detail: String?,
+	lines: String?
+): StrategyTestResult {
+	var testedAt: String? = null
+	var domains: List<String> = emptyList()
+	val rows = mutableListOf<StrategyTestRow>()
+	var control: StrategyTestRow? = null
+
+	detail?.lineSequence()?.forEach { raw ->
+		val line = raw.trim()
+		if (line.isEmpty()) return@forEach
+		val parts = line.split('|')
+		when (parts.getOrNull(0)) {
+			"T" -> testedAt = parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+			"D" -> domains = parts.getOrNull(1)
+				?.split(' ')
+				?.filter { it.isNotBlank() }
+				.orEmpty()
+			"S" -> {
+				val name = parts.getOrNull(1) ?: return@forEach
+				val ok = parts.getOrNull(2)?.toIntOrNull() ?: 0
+				val total = parts.getOrNull(3)?.toIntOrNull() ?: 0
+				if (total <= 0) return@forEach
+				val row = StrategyTestRow(name, ok, total)
+				if (name.startsWith("Контрольный тест", ignoreCase = true)) control = row
+				else rows.add(row)
+			}
+		}
+	}
+
+	if (rows.isEmpty() && !lines.isNullOrBlank()) {
+		lines.lineSequence().forEach { raw ->
+			val match = STRATEGY_TEST_LINE_RE.find(raw.trim()) ?: return@forEach
+			val name = match.groupValues[1].trim()
+			val ok = match.groupValues[2].toIntOrNull() ?: 0
+			val total = match.groupValues[3].toIntOrNull() ?: 0
+			if (total <= 0) return@forEach
+			val row = StrategyTestRow(name, ok, total)
+			if (name.startsWith("Контрольный тест", ignoreCase = true)) control = row
+			else rows.add(row)
+		}
+	}
+
+	return StrategyTestResult(
+		mode = mode,
+		testedAt = testedAt,
+		domains = domains,
+		rows = rows.sortedWith(
+			compareByDescending<StrategyTestRow> { it.ratio }.thenByDescending { it.ok }
+		),
+		control = control
+	)
+}
+
+private fun testProgress(lines: String?): String? {
+	if (lines.isNullOrBlank()) return null
+	val last = lines.lineSequence()
+		.map { it.trim() }
+		.lastOrNull { it.isNotBlank() && !it.startsWith("Подождите", ignoreCase = true) }
+		?: return null
+	val match = Regex("""==>\s*\[(\d+)/(\d+)\]\s*(.*)""").find(last)
+	if (match != null) {
+		return "Стратегия ${match.groupValues[1]} из ${match.groupValues[2]}: ${match.groupValues[3]}"
+	}
+	return last.removePrefix("==>").trim().takeIf { it.isNotBlank() }
+}
 
 private fun JsonObject.str(key: String): String? =
 	this[key]?.jsonPrimitive?.contentOrNull
